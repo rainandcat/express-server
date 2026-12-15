@@ -5,10 +5,7 @@ const { createRequire } = require('node:module')
 const { expect, test } = require('@playwright/test')
 const { createApp } = require('../apps/api/dist/app')
 const { ensureUser } = require('../apps/api/dist/auth')
-const {
-  createRepository,
-  seedDatabase,
-} = require('../apps/api/dist/repository')
+const { seedDatabase } = require('../apps/api/dist/repository')
 const { PrismaClient } = createRequire(
   path.resolve(__dirname, '../apps/api/package.json')
 )('@prisma/client')
@@ -18,6 +15,8 @@ let web
 let baseURL
 let client
 const password = 'config-test-password'
+const settingsRequest =
+  /\/api\/projects\/[^/]+\/environments\/[^/]+\/settings(?:\?|$)/
 
 async function login(page, role) {
   await page.goto(baseURL)
@@ -45,9 +44,19 @@ test.beforeAll(async ({}) => {
       update: { role },
     })
   }
-  const repository = createRepository(client)
-  await repository.change(() => ({ messages: { example: 'Hello' } }))
-  api = createApp(repository, client).listen(0, '127.0.0.1')
+  for (const [environmentId, value] of [
+    ['default-development', 'Hello'],
+    ['default-production', 'Production'],
+  ]) {
+    const key = 'messages.example'
+    const columns = { type: 'String', value, displayValue: value }
+    await client.setting.upsert({
+      where: { environmentId_key: { environmentId, key } },
+      create: { environmentId, key, ...columns },
+      update: {},
+    })
+  }
+  api = createApp(client).listen(0, '127.0.0.1')
   await once(api, 'listening')
 
   const webRoot = path.resolve(__dirname, '../apps/web')
@@ -120,29 +129,36 @@ test('downloads the example and persists a create, edit and delete through the e
   await expect(page.getByText('Saved successfully')).toBeVisible()
   await confirm.click()
   await expect(page).toHaveURL(baseURL)
-  const edited = page.waitForResponse(
-    (response) =>
-      response.url().endsWith('/api/resources') && response.status() === 200
-  )
+  await expect(row.getByRole('cell', { name: '42', exact: true })).toBeVisible()
+  const edited = page
+    .waitForResponse(
+      (response) =>
+        settingsRequest.test(response.url()) && response.status() === 200
+    )
+    .then((response) => response.json())
   await page.reload()
+  expect((await edited).rows).toContainEqual(
+    expect.objectContaining({ key, value: 42 })
+  )
   await search.fill(key)
   await expect(row.getByRole('cell', { name: '42', exact: true })).toBeVisible()
-  expect(await (await edited).json()).toContainEqual({ key, value: 42 })
 
   await row.getByRole('button', { name: 'Delete' }).click()
   await confirm.click()
   await expect(row).toHaveCount(0)
-  const response = page.waitForResponse(
-    (result) =>
-      result.url().endsWith('/api/resources') && result.status() === 200
-  )
+  await expect(page.getByRole('status')).toContainText('No resources found.')
+  const response = page
+    .waitForResponse(
+      (result) => settingsRequest.test(result.url()) && result.status() === 200
+    )
+    .then((result) => result.json())
   await page.reload()
   await expect(
     page.getByRole('cell', { name: 'messages.example', exact: true })
   ).toBeVisible()
   await expect(row).toHaveCount(0)
-  expect(await (await response).json()).toEqual([
-    { key: 'messages.example', value: 'Hello' },
+  expect((await response).rows).toEqual([
+    expect.objectContaining({ key: 'messages.example', value: 'Hello' }),
   ])
 })
 
@@ -150,7 +166,10 @@ test('handles delayed, empty and unavailable responses, and keeps a conflicting 
   page,
 }) => {
   await login(page, 'Editor')
-  const endpoint = '**/api/resources'
+  await expect(
+    page.getByRole('cell', { name: 'messages.example' })
+  ).toBeVisible()
+  const endpoint = settingsRequest
   let respond
   const delayed = new Promise((resolve) => {
     respond = resolve
@@ -159,7 +178,7 @@ test('handles delayed, empty and unavailable responses, and keeps a conflicting 
     endpoint,
     async (route) => {
       await delayed
-      await route.fulfill({ json: [] })
+      await route.fulfill({ json: { rows: [], total: 0, page: 1, size: 25 } })
     },
     { times: 1 }
   )
@@ -193,6 +212,41 @@ test('handles delayed, empty and unavailable responses, and keeps a conflicting 
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('alert')).toContainText('Key already exists')
   await expect(textbox).toHaveValue(draft)
+})
+
+test('two browsers detect stale edits and environment switching loads the selected scope', async ({
+  browser,
+  page,
+}) => {
+  const otherContext = await browser.newContext()
+  try {
+    const other = await otherContext.newPage()
+    await login(page, 'Editor')
+    await login(other, 'Editor')
+    for (const tab of [page, other]) {
+      await tab.goto(new URL('/edit?key=messages.example', baseURL).href)
+      await expect(tab.getByLabel('Resource value')).toHaveValue('Hello')
+    }
+    await page.getByLabel('Resource value').fill('First edit')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Saved successfully')).toBeVisible()
+    await page.getByRole('button', { name: 'Confirm' }).click()
+    await other.getByLabel('Resource value').fill('Second edit')
+    await other.getByRole('button', { name: 'Save' }).click()
+    await expect(other.getByRole('alert')).toContainText('changed')
+    await expect(other.getByLabel('Resource value')).toHaveValue('Second edit')
+    await other.getByRole('button', { name: 'Reload current version' }).click()
+    await expect(other.getByRole('status')).toContainText('First edit')
+    await expect(other.getByLabel('Resource value')).toHaveValue('Second edit')
+    await expect(page.getByRole('cell', { name: 'First edit' })).toBeVisible()
+    await page
+      .getByLabel('Environment', { exact: true })
+      .selectOption({ label: 'Production' })
+    await expect(page.getByRole('cell', { name: 'Production' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'First edit' })).toHaveCount(0)
+  } finally {
+    await otherContext.close()
+  }
 })
 
 test('viewer and editor routes are guarded and an admin can manage members and sign out', async ({

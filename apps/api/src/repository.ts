@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client'
 import { ResourceError } from './resourceError'
+import { flatten } from './legacyData'
 
 export const defaultProject = 'default'
 export const defaultEnvironment = 'default-development'
@@ -55,8 +56,9 @@ export function createRepository(
     })
   }
 
-  async function importDocument(data: Prisma.InputJsonValue, hash: string) {
+  async function importDocument(data: Prisma.JsonObject, hash: string) {
     return client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Environment" WHERE "id" = ${environmentId} FOR UPDATE`
       await tx.$queryRaw`SELECT "environmentId" FROM "ConfigDocument" WHERE "environmentId" = ${environmentId} FOR UPDATE`
       const saved = await tx.configDocument.findUniqueOrThrow({
         where: where(),
@@ -65,6 +67,18 @@ export function createRepository(
       if (saved.importedHash || JSON.stringify(saved.data) !== '{}') {
         throw new ResourceError(409, 'Import requires an empty environment.')
       }
+      if (await tx.setting.count({ where: { environmentId } })) {
+        throw new ResourceError(409, 'Import requires an empty environment.')
+      }
+      await tx.setting.createMany({
+        data: flatten(data).map(({ key, value }) => ({
+          environmentId,
+          key,
+          value,
+          displayValue: String(value),
+          type: typeof value === 'number' ? 'Number' : 'String',
+        })),
+      })
       await tx.configDocument.update({
         where: where(),
         data: { data, importedHash: hash },

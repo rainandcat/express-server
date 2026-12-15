@@ -13,3 +13,35 @@ export interface SessionUser {
   email: string
   role: ProjectRole | null
 }
+
+export type JsonValue =
+  | null
+  | string
+  | number
+  | boolean
+  | JsonValue[]
+  | { [key: string]: JsonValue }
+export type SettingType = 'String' | 'Number' | 'Boolean' | 'JSON'
+export interface TypedSettingInput {
+  key: string
+  type: SettingType
+  value: JsonValue
+}
+export interface TypedSetting extends TypedSettingInput {
+  version: number
+}
+export interface SettingPage {
+  rows: TypedSetting[]
+  total: number
+  page: number
+  size: number
+}
+export interface ProjectSummary {
+  id: string
+  name: string
+  role: ProjectRole
+}
+export interface EnvironmentSummary {
+  id: string
+  name: string
+}

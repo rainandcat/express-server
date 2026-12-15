@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ pending: boolean; error: string }>()
+defineProps<{ pending: boolean; error: string; disabled?: boolean }>()
 defineEmits<{ save: [] }>()
 </script>
 
@@ -12,7 +12,7 @@ defineEmits<{ save: [] }>()
       type="primary"
       native-type="submit"
       :loading="pending"
-      :disabled="pending"
+      :disabled="pending || disabled"
     >
       Save
     </el-button>

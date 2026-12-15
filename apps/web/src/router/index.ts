@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 import { useAuth } from '@/auth'
+import { useScope } from '@/scope'
 import type { ProjectRole } from '@config-manager/contracts'
 
 declare module 'vue-router' {
@@ -14,6 +15,17 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', name: 'home', component: HomeView },
+    {
+      path: '/projects',
+      name: 'projects',
+      component: () => import('../views/ProjectsView.vue'),
+    },
+    {
+      path: '/import',
+      name: 'import',
+      component: () => import('../views/ImportView.vue'),
+      meta: { roles: ['Editor', 'Admin'] },
+    },
     {
       path: '/login',
       name: 'login',
@@ -46,10 +58,9 @@ router.beforeEach(async (to) => {
   await auth.initialize()
   if (to.meta.public) return
   if (!auth.user) return { name: 'login', query: { redirect: to.fullPath } }
-  if (
-    to.meta.roles &&
-    (!auth.user.role || !to.meta.roles.includes(auth.user.role))
-  ) {
+  const scope = useScope()
+  await scope.initialize()
+  if (to.meta.roles && (!scope.role || !to.meta.roles.includes(scope.role))) {
     return { name: 'home', query: { denied: '1' } }
   }
 })

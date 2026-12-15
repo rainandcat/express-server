@@ -5,6 +5,8 @@ import { createRepository, seedDatabase } from './repository'
 import { flatten, validateDocument } from './legacyData'
 import { ResourceError } from './resourceError'
 import { ensureUser } from './auth'
+import { createSettings } from './settings'
+import { defaultEnvironment } from './repository'
 
 export async function importJsonFile(client: PrismaClient, filename: string) {
   const bytes = await readFile(filename)
@@ -24,10 +26,15 @@ export async function compareJsonFile(client: PrismaClient, filename: string) {
     JSON.parse((await readFile(filename, 'utf8')).replace(/^\uFEFF/, ''))
   )
   const expected = new Map(flatten(input).map(({ key, value }) => [key, value]))
-  const rows = flatten(await createRepository(client).read())
+  const rows = (await createSettings(client, defaultEnvironment).exportAll())
+    .settings
   if (
     rows.length !== expected.size ||
-    rows.some(({ key, value }) => expected.get(key) !== value)
+    rows.some(
+      ({ key, value, type }) =>
+        expected.get(key) !== value ||
+        type !== (typeof value === 'number' ? 'Number' : 'String')
+    )
   ) {
     throw new Error('Database differs from JSON input.')
   }

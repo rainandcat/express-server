@@ -6,24 +6,41 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { deleteResource, getResources } from '@/resource'
 import { useResources } from '@/resource/store'
 import HomeView from '../../views/HomeView.vue'
+import type { TypedSetting } from '@config-manager/contracts'
 
+vi.mock('@/scope', () => ({
+  useScope: () => ({ environmentUrl: '/isolated', canWrite: true }),
+}))
 vi.mock('@/resource', () => ({
   getResources: vi.fn(),
   deleteResource: vi.fn(),
+  displayValue: (value: unknown) => String(value),
   requestError: (_error: unknown, fallback: string) => fallback,
 }))
 
-it('filters string and zero values and reloads after deleting the selected key', async () => {
-  vi.mocked(getResources)
-    .mockResolvedValueOnce([
-      { key: 'messages.count', value: 0 },
-      { key: 'messages.other', value: 'Hello' },
-      { key: 'items.count', value: 0 },
-    ])
-    .mockResolvedValueOnce([{ key: 'messages.other', value: 'Hello' }])
+it('sends string and zero filters to the API and reloads after deletion', async () => {
+  let rows: TypedSetting[] = [
+    { key: 'messages.count', value: 0, version: 1, type: 'Number' },
+    { key: 'messages.other', value: 'Hello', version: 1, type: 'String' },
+    { key: 'items.count', value: 0, version: 1, type: 'Number' },
+  ]
+  vi.mocked(getResources).mockImplementation(async (key = '', value = '') => {
+    const selected = rows.filter(
+      (row) =>
+        row.key.includes(key.toLowerCase()) && String(row.value).includes(value)
+    )
+    return { rows: selected, total: selected.length, page: 1, size: 25 }
+  })
+  vi.mocked(deleteResource).mockImplementation(async (key) => {
+    rows = rows.filter((row) => row.key !== key)
+    return {} as Awaited<ReturnType<typeof deleteResource>>
+  })
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/', component: HomeView }],
+    routes: [
+      { path: '/', component: HomeView },
+      { path: '/import', component: HomeView },
+    ],
   })
   await router.push('/')
   const pinia = createPinia()
@@ -42,17 +59,26 @@ it('filters string and zero values and reloads after deleting the selected key',
   try {
     await vi.waitFor(() => expect(root.textContent).toContain('messages.other'))
     await filter('Filter by value', 'Hello')
-    expect(root.querySelector('tbody')?.textContent).toContain('messages.other')
+    await vi.waitFor(() =>
+      expect(root.querySelector('tbody')?.textContent).toContain(
+        'messages.other'
+      )
+    )
     await filter('Filter by key', 'MESSAGES')
     await filter('Filter by value', '0')
-    expect(root.querySelector('tbody')?.textContent).toContain('messages.count')
+    await vi.waitFor(() =>
+      expect(root.querySelector('tbody')?.textContent).toContain(
+        'messages.count'
+      )
+    )
     expect(root.querySelector('tbody')?.textContent).not.toContain(
       'items.count'
     )
-    await useResources(pinia).remove('messages.count')
+    const store = useResources(pinia)
+    await store.remove(store.rows[0], 'MESSAGES', '0')
     await nextTick()
-    expect(deleteResource).toHaveBeenCalledWith('messages.count')
-    expect(getResources).toHaveBeenCalledTimes(2)
+    expect(deleteResource).toHaveBeenCalledWith('messages.count', 1)
+    expect(getResources).toHaveBeenLastCalledWith('MESSAGES', '0', 1)
     expect(root.textContent).toContain('No resources found.')
   } finally {
     app.unmount()

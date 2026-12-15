@@ -7,9 +7,9 @@ const { once } = require('node:events')
 const { randomUUID, createHash } = require('node:crypto')
 const { PrismaClient } = require('@prisma/client')
 const { createApp } = require('./dist/app')
+const { ensureUser } = require('./dist/auth')
 const { createRepository, seedDatabase } = require('./dist/repository')
 const { importJsonFile, compareJsonFile } = require('./dist/database')
-const { ensureUser } = require('./dist/auth')
 const password = 'config-test-password'
 
 function testClient() {
@@ -18,11 +18,8 @@ function testClient() {
   return new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL })
 }
 
-async function start(t, client, id, account) {
-  const server = createApp(createRepository(client, id), client, id).listen(
-    0,
-    '127.0.0.1'
-  )
+async function start(t, client) {
+  const server = createApp(client).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const close = () =>
     server.listening
@@ -30,140 +27,314 @@ async function start(t, client, id, account) {
       : undefined
   t.after(close)
   const base = 'http://127.0.0.1:' + server.address().port
-  let token
-  if (account) {
-    const response = await fetch(base + '/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: account.email, password }),
-    })
-    assert.equal(response.status, 200)
-    token = (await response.json()).accessToken
-  }
-  const request = (method, key, value) =>
-    fetch(base + '/resources' + (key ? '/' + encodeURIComponent(key) : ''), {
+  const send = (url, method = 'GET', body, token, cookie) =>
+    fetch(base + url, {
       method,
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
       },
-      body: JSON.stringify(value),
+      body: JSON.stringify(body),
     })
-  return { request, close, base }
+  const login = (user, secret = password) =>
+    send('/auth/login', 'POST', { email: user.email, password: secret })
+  return { close, send, login }
 }
 
 async function setup(t) {
   const client = testClient()
   t.after(() => client.$disconnect())
   const id = randomUUID()
-  await client.project.create({ data: { id, name: 'Test project' } })
-  await client.environment.create({
-    data: {
+  const production = randomUUID()
+  const otherProject = randomUUID()
+  const otherEnvironment = randomUUID()
+  for (const [projectId, environments] of [
+    [
       id,
-      projectId: id,
-      name: 'Development',
-      document: { create: { data: { menu: ['A', 'B'], msg: {} } } },
-    },
-  })
-  const account = await ensureUser(client, id + '@example.test', password)
+      [
+        [id, 'Staging'],
+        [production, 'Production'],
+      ],
+    ],
+    [otherProject, [[otherEnvironment, 'Staging']]],
+  ]) {
+    await client.project.create({
+      data: {
+        id: projectId,
+        name: projectId,
+        environments: {
+          create: environments.map(([id, name]) => ({ id, name })),
+        },
+      },
+    })
+  }
+  const accounts = {}
+  for (const role of ['Admin', 'Editor', 'Viewer']) {
+    const user = await ensureUser(
+      client,
+      id + '-' + role + '@example.test',
+      password
+    )
+    accounts[role] = user
+    await client.membership.create({
+      data: { projectId: id, userId: user.id, role },
+    })
+  }
   await client.membership.create({
-    data: { projectId: id, userId: account.id, role: 'Editor' },
+    data: { projectId: otherProject, userId: accounts.Admin.id, role: 'Admin' },
   })
-  const { request, close, base } = await start(t, client, id, account)
-  return { client, id, account, request, close, base }
+  const { send, close, login } = await start(t, client)
+  const editor = (await (await login(accounts.Editor)).json()).accessToken
+  const admin = (await (await login(accounts.Admin)).json()).accessToken
+  const viewer = (await (await login(accounts.Viewer)).json()).accessToken
+  const scope = '/projects/' + id + '/environments/' + id
+  const settings = scope + '/settings'
+  const put = (key, body, token = editor) =>
+    send(settings + '/' + key, 'PUT', body, token)
+  const create = (
+    key,
+    value,
+    type = typeof value === 'number' ? 'Number' : 'String'
+  ) => send(settings, 'POST', { key, value, type }, editor)
+  const list = async (root = scope, token = editor, query = '') =>
+    (
+      await (
+        await send(root + '/settings' + query, 'GET', undefined, token)
+      ).json()
+    ).rows
+  return {
+    client,
+    id,
+    close,
+    send,
+    login,
+    accounts,
+    editor,
+    admin,
+    viewer,
+    scope,
+    settings,
+    put,
+    create,
+    list,
+    production: '/projects/' + id + '/environments/' + production,
+    other: '/projects/' + otherProject + '/environments/' + otherEnvironment,
+  }
 }
 
-test('CRUD persists values across API instances and compacts array indexes', async (t) => {
-  const { client, id, account, request, close } = await setup(t)
+test('typed values persist across API restart and pagination is stable', async (t) => {
+  const data = await setup(t)
+  const values = [
+    ['example.empty', '', 'String'],
+    ['example.zero', 0, 'Number'],
+    ['example.false', false, 'Boolean'],
+    ['example.json', { nested: [null, { x: 1 }] }, 'JSON'],
+  ]
+  for (const args of values)
+    assert.equal((await data.create(...args)).status, 201)
+  assert.equal((await data.create('example.zero', 1)).status, 409)
+  assert.equal((await data.create('example.bad', '12', 'Number')).status, 400)
+  assert.equal((await data.create('example.invalid..path', 1)).status, 400)
   assert.equal(
-    (await request('POST', '', { key: 'msg.count', value: 0 })).status,
-    201
+    (
+      await data.put('example.missing', {
+        value: 1,
+        type: 'Number',
+        version: 1,
+      })
+    ).status,
+    404
   )
-  assert.equal((await request('PUT', 'msg.count', { value: 2 })).status, 200)
-  assert.equal((await request('DELETE', 'menu[0]')).status, 204)
-  await close()
+  const first = await data.list(data.scope, data.editor, '?size=2')
+  const second = await data.list(data.scope, data.editor, '?size=2&page=2')
+  assert.equal(new Set([...first, ...second].map(({ key }) => key)).size, 4)
+  await data.close()
   const restarted = testClient()
   t.after(() => restarted.$disconnect())
-  const { request: readAfterRestart } = await start(t, restarted, id, account)
-  const rows = await (await readAfterRestart('GET')).json()
-  assert.deepEqual(
-    rows.sort((left, right) => left.key.localeCompare(right.key)),
-    [
-      { key: 'menu[0]', value: 'B' },
-      { key: 'msg.count', value: 2 },
-    ]
+  const { send } = await start(t, restarted)
+  const response = await send(data.settings, 'GET', undefined, data.editor)
+  assert.equal(response.status, 200)
+  const { rows } = await response.json()
+  for (const [key, value, type] of values)
+    assert.deepEqual(
+      rows.find((row) => row.key === key),
+      { key, value, type, version: 1 }
+    )
+})
+
+test('scope and version isolate Staging from Production, other projects, and stale clients', async (t) => {
+  const data = await setup(t)
+  assert.equal(
+    (await data.send('/projects', 'POST', { name: 'Denied' }, data.editor))
+      .status,
+    403
+  )
+  const createdProject = await data.send(
+    '/projects',
+    'POST',
+    { name: 'Project C' },
+    data.admin
+  )
+  assert.equal(createdProject.status, 201)
+  const project = await createdProject.json()
+  const environments = '/projects/' + project.id + '/environments'
+  assert.equal(
+    (await (await data.send(environments, 'GET', undefined, data.admin)).json())
+      .length,
+    3
   )
   assert.equal(
-    await client.configDocument.count({ where: { environmentId: id } }),
-    1
+    (await data.send(environments, 'POST', { name: 'QA' }, data.admin)).status,
+    201
+  )
+  assert.equal((await data.create('greeting', 'Hello')).status, 201)
+  for (const [scope, value] of [
+    [data.production, 'production'],
+    [data.other, 'other'],
+  ]) {
+    assert.equal(
+      (
+        await data.send(
+          scope + '/settings',
+          'POST',
+          { key: 'greeting', type: 'String', value },
+          data.admin
+        )
+      ).status,
+      201
+    )
+  }
+  const body = { type: 'String', value: 'World', version: 1 }
+  assert.equal((await data.put('greeting', body)).status, 200)
+  assert.equal(
+    (await data.put('greeting', { ...body, value: 'stale' })).status,
+    409
+  )
+  assert.equal((await data.list())[0].value, 'World')
+  assert.equal((await data.list(data.production))[0].value, 'production')
+  assert.equal((await data.list(data.other, data.admin))[0].value, 'other')
+  assert.equal(
+    (await data.send(data.other + '/settings', 'GET', undefined, data.editor))
+      .status,
+    403
+  )
+  assert.equal(
+    (await data.send('/resources', 'GET', undefined, data.admin)).status,
+    404
   )
 })
 
-test('rejects invalid paths, duplicates, missing resources and container edits', async (t) => {
-  const { request } = await setup(t)
-  const before = await (await request('GET')).json()
-  for (const [key, status] of [
-    ['menu[0]', 409],
-    ['msg..a', 400],
-    ['missing.a', 404],
-    ['menu[4]', 400],
-  ]) {
-    const response = await request('POST', '', { key, value: 1 })
-    assert.equal(response.status, status)
-    assert.equal(typeof (await response.json()).error, 'string')
+test('batch import and export round-trip with all-or-nothing validation', async (t) => {
+  const data = await setup(t)
+  assert.equal((await data.create('greeting', false, 'Boolean')).status, 201)
+  const exportResponse = await data.send(
+    data.scope + '/export',
+    'GET',
+    undefined,
+    data.editor
+  )
+  const document = await exportResponse.json()
+  const preview = await data.send(
+    data.production + '/import?preview=true',
+    'POST',
+    document,
+    data.editor
+  )
+  assert.deepEqual(await preview.json(), { errors: [], count: 1 })
+  assert.deepEqual(await data.list(data.production), [])
+  assert.equal(
+    (
+      await data.send(
+        data.production + '/import',
+        'POST',
+        document,
+        data.editor
+      )
+    ).status,
+    200
+  )
+  assert.deepEqual(
+    await (
+      await data.send(
+        data.production + '/export',
+        'GET',
+        undefined,
+        data.editor
+      )
+    ).json(),
+    document
+  )
+  const invalid = {
+    format: 1,
+    settings: [
+      { key: 'valid', type: 'Number', value: 1 },
+      { key: 'greeting', type: 'Boolean', value: true },
+    ],
   }
-  assert.equal((await request('PUT', 'menu', { value: 1 })).status, 409)
-  assert.equal((await request('PUT', 'menu[0]', {})).status, 400)
-  assert.equal((await request('DELETE', 'missing')).status, 404)
-  assert.deepEqual(await (await request('GET')).json(), before)
+  const rejected = await data.send(
+    data.production + '/import',
+    'POST',
+    invalid,
+    data.editor
+  )
+  assert.equal(rejected.status, 409)
+  assert.equal((await rejected.json()).errors[0].row, 2)
+  assert.equal((await data.list(data.production)).length, 1)
+  assert.equal(
+    (await data.send(data.scope + '/export', 'GET', undefined, data.viewer))
+      .status,
+    403
+  )
+  assert.equal(
+    (await data.send(data.scope + '/import', 'POST', document, data.viewer))
+      .status,
+    403
+  )
 })
 
-test('concurrent writes serialize and preserve every unique key', async (t) => {
-  const { request } = await setup(t)
-  const create = (i) => request('POST', '', { key: 'msg.k' + i, value: i })
-  const responses = await Promise.all([
-    ...Array.from({ length: 12 }, (_, i) => create(i)),
-    create(0),
-  ])
+test('concurrent writes preserve each key and failed transactions preserve the stored value', async (t) => {
+  const data = await setup(t)
+  const responses = await Promise.all(
+    [0, 1, 2, 3, 4, 0].map((index) => data.create('p' + index, index))
+  )
   assert.equal(
     responses.filter((response) => response.status === 201).length,
-    12
+    5
   )
   assert.equal(
     responses.filter((response) => response.status === 409).length,
     1
   )
-  const rows = await (await request('GET')).json()
-  for (let i = 0; i < 12; i++)
-    assert.deepEqual(
-      rows.find(({ key }) => key === 'msg.k' + i),
-      { key: 'msg.k' + i, value: i }
-    )
-})
-
-test('database write failure returns 500 and the transaction keeps all original data', async (t) => {
-  const { client, request } = await setup(t)
-  const before = await (await request('GET')).json()
-  await client.$executeRaw`ALTER TABLE "ConfigDocument" ADD CONSTRAINT "test_menu_size" CHECK (NOT ("data" ? 'menu') OR jsonb_array_length("data"->'menu') = 2) NOT VALID`
+  await data.client
+    .$executeRaw`ALTER TABLE "Setting" ADD CONSTRAINT "test_display" CHECK ("displayValue" <> 'reject') NOT VALID`
   try {
-    const response = await request('DELETE', 'menu[0]')
-    assert.equal(response.status, 500)
-    assert.deepEqual(await response.json(), {
+    const failed = await data.put('p0', {
+      type: 'String',
+      value: 'reject',
+      version: 1,
+    })
+    assert.equal(failed.status, 500)
+    assert.deepEqual(await failed.json(), {
       error: 'Could not access configuration.',
     })
-    assert.deepEqual(await (await request('GET')).json(), before)
+    assert.deepEqual((await data.list())[0], {
+      key: 'p0',
+      value: 0,
+      type: 'Number',
+      version: 1,
+    })
   } finally {
-    await client.$executeRaw`ALTER TABLE "ConfigDocument" DROP CONSTRAINT "test_menu_size"`
+    await data.client
+      .$executeRaw`ALTER TABLE "Setting" DROP CONSTRAINT "test_display"`
   }
-  assert.equal((await request('DELETE', 'menu[0]')).status, 204)
 })
 
-test('seed and import are idempotent and malformed input leaves the database intact', async (t) => {
+test('seed and legacy import are idempotent and malformed input leaves the database intact', async (t) => {
   const client = testClient()
   t.after(() => client.$disconnect())
   await seedDatabase(client)
   await seedDatabase(client)
-  assert.equal(await client.project.count({ where: { id: 'default' } }), 1)
   assert.equal(
     await client.environment.count({ where: { projectId: 'default' } }),
     3
@@ -191,92 +362,70 @@ test('seed and import are idempotent and malformed input leaves the database int
   assert.equal(await hash(filename), before)
 })
 
-test('session expiry, refresh rotation, revocation and project roles are enforced by HTTP', async (t) => {
-  const { client, id, account, base } = await setup(t)
-  const viewer = await ensureUser(client, id + '-viewer@example.test', password)
-  const admin = await ensureUser(client, id + '-admin@example.test', password)
-  for (const [user, role] of [
-    [viewer, 'Viewer'],
-    [admin, 'Admin'],
-  ]) {
-    await client.membership.create({
-      data: { projectId: id, userId: user.id, role },
-    })
-  }
-  const send = (url, method = 'GET', body, token, cookie) =>
-    fetch(base + url, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: 'Bearer ' + token } : {}),
-        ...(cookie ? { Cookie: cookie } : {}),
-      },
-      body: JSON.stringify(body),
-    })
-  const login = (user, secret = password) =>
-    send('/auth/login', 'POST', { email: user.email, password: secret })
+test('session expiry, refresh rotation, revocation and project roles are enforced', async (t) => {
+  const { send, login, client, settings, id, accounts, admin, editor, viewer } =
+    await setup(t)
+  const projectMembers = '/projects/' + id + '/members'
   const cookieOf = (response) =>
     response.headers.get('set-cookie').split(';')[0]
-  assert.equal((await login(account, 'incorrect')).status, 401)
-  assert.notEqual(account.passwordHash, password)
-  assert.equal((await send('/resources')).status, 401)
-  const viewerToken = (await (await login(viewer)).json()).accessToken
+  assert.equal((await login(accounts.Editor, 'incorrect')).status, 401)
+  assert.notEqual(accounts.Editor.passwordHash, password)
+  assert.equal((await send(settings)).status, 401)
+  assert.equal((await send(settings, 'GET', undefined, viewer)).status, 200)
   assert.equal(
-    (await send('/resources', 'GET', undefined, viewerToken)).status,
+    (
+      await send(
+        settings,
+        'POST',
+        { key: 'x', type: 'Number', value: 0 },
+        viewer
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await send(
+        projectMembers,
+        'PUT',
+        { email: accounts.Viewer.email, role: 'Editor' },
+        editor
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await send(
+        projectMembers,
+        'PUT',
+        { email: accounts.Viewer.email, role: 'Editor' },
+        admin
+      )
+    ).status,
     200
   )
   assert.equal(
-    (await send('/resources', 'POST', { key: 'msg.x', value: 0 }, viewerToken))
-      .status,
-    403
+    (
+      await send(
+        settings,
+        'POST',
+        { key: 'x', type: 'Number', value: 0 },
+        viewer
+      )
+    ).status,
+    201
   )
-  assert.equal(
-    (await send('/download/example', 'GET', undefined, viewerToken)).status,
-    403
-  )
-  const active = await login(account)
+  const active = await login(accounts.Editor)
   const oldCookie = cookieOf(active)
   assert.match(active.headers.get('set-cookie'), /HttpOnly/)
   const editorToken = (await active.json()).accessToken
-  assert.equal(
-    (
-      await send(
-        '/members',
-        'PUT',
-        { email: viewer.email, role: 'Editor' },
-        editorToken
-      )
-    ).status,
-    403
-  )
-  const adminToken = (await (await login(admin)).json()).accessToken
-  assert.equal(
-    (await send('/members', 'GET', undefined, adminToken)).status,
-    200
-  )
-  assert.equal(
-    (
-      await send(
-        '/members',
-        'PUT',
-        { email: viewer.email, role: 'Editor' },
-        adminToken
-      )
-    ).status,
-    200
-  )
-  assert.equal(
-    (await send('/resources', 'POST', { key: 'msg.x', value: 0 }, viewerToken))
-      .status,
-    201
-  )
-
   await client.session.updateMany({
-    where: { userId: account.id },
+    where: { userId: accounts.Editor.id },
     data: { accessUntil: new Date(0) },
   })
   assert.equal(
-    (await send('/resources', 'GET', undefined, editorToken)).status,
+    (await send(settings, 'GET', undefined, editorToken)).status,
     401
   )
   const refreshed = await send(
@@ -295,10 +444,7 @@ test('session expiry, refresh rotation, revocation and project roles are enforce
       .status,
     401
   )
-  assert.equal(
-    (await send('/resources', 'GET', undefined, newToken)).status,
-    200
-  )
+  assert.equal((await send(settings, 'GET', undefined, newToken)).status, 200)
   assert.equal(
     (await send('/auth/logout', 'POST', undefined, newToken, newCookie)).status,
     204

@@ -144,7 +144,7 @@ export function createAuth(client: PrismaClient, projectId: string) {
     return async (req, res, next) => {
       try {
         const user = await identity(req)
-        const role = await roleOf(user.id)
+        const role = await roleOf(user.id, req.params.projectId)
         if (!role || !allowed.includes(role))
           throw new ResourceError(403, 'This action is not allowed.')
         res.locals.user = user
@@ -224,67 +224,77 @@ export function createAuth(client: PrismaClient, projectId: string) {
       next(error)
     }
   })
-  routes.get('/members', authorize('Admin'), async (_req, res, next) => {
-    try {
-      const memberships = await client.membership.findMany({
-        where: { projectId },
-        select: { role: true, user: { select: { id: true, email: true } } },
-        orderBy: { user: { email: 'asc' } },
-      })
-      res.json(memberships.map(({ user, role }) => ({ ...user, role })))
-    } catch (error) {
-      next(error)
-    }
-  })
-  routes.put('/members', authorize('Admin'), async (req, res, next) => {
-    try {
-      const email = emailAddress(req.body?.email)
-      const role: unknown = req.body?.role
-      if (role !== 'Admin' && role !== 'Editor' && role !== 'Viewer')
-        throw new ResourceError(400, 'Choose a valid role.')
-      const passwordHash = req.body?.password
-        ? await hashPassword(readPassword(req.body.password, 12))
-        : undefined
-      const member = await client.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${projectId} FOR UPDATE`
-        const viewer = await tx.membership.findUnique({
-          where: {
-            projectId_userId: { projectId, userId: res.locals.user.id },
-          },
+  routes.get(
+    '/projects/:projectId/members',
+    authorize('Admin'),
+    async (req, res, next) => {
+      try {
+        const projectId = req.params.projectId
+        const memberships = await client.membership.findMany({
+          where: { projectId },
+          select: { role: true, user: { select: { id: true, email: true } } },
+          orderBy: { user: { email: 'asc' } },
         })
-        if (viewer?.role !== 'Admin')
-          throw new ResourceError(403, 'This action is not allowed.')
-        const existing = await tx.user.findUnique({ where: { email } })
-        if (!existing && !passwordHash)
-          throw new ResourceError(400, 'New accounts require a password.')
-        const user =
-          existing ??
-          (await tx.user.create({
-            data: { email, passwordHash: passwordHash! },
-          }))
-        const where = { projectId_userId: { projectId, userId: user.id } }
-        const previous = await tx.membership.findUnique({ where })
-        if (
-          role !== 'Admin' &&
-          previous?.role === 'Admin' &&
-          (await tx.membership.count({
-            where: { projectId, role: 'Admin' },
-          })) === 1
-        ) {
-          throw new ResourceError(409, 'Keep at least one project admin.')
-        }
-        await tx.membership.upsert({
-          where,
-          create: { projectId, userId: user.id, role },
-          update: { role },
-        })
-        return { id: user.id, email, role }
-      })
-      res.json(member)
-    } catch (error) {
-      next(error)
+        res.json(memberships.map(({ user, role }) => ({ ...user, role })))
+      } catch (error) {
+        next(error)
+      }
     }
-  })
+  )
+  routes.put(
+    '/projects/:projectId/members',
+    authorize('Admin'),
+    async (req, res, next) => {
+      try {
+        const projectId = req.params.projectId
+        const email = emailAddress(req.body?.email)
+        const role: unknown = req.body?.role
+        if (role !== 'Admin' && role !== 'Editor' && role !== 'Viewer')
+          throw new ResourceError(400, 'Choose a valid role.')
+        const passwordHash = req.body?.password
+          ? await hashPassword(readPassword(req.body.password, 12))
+          : undefined
+        const member = await client.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${projectId} FOR UPDATE`
+          const viewer = await tx.membership.findUnique({
+            where: {
+              projectId_userId: { projectId, userId: res.locals.user.id },
+            },
+          })
+          if (viewer?.role !== 'Admin')
+            throw new ResourceError(403, 'This action is not allowed.')
+          const existing = await tx.user.findUnique({ where: { email } })
+          if (!existing && !passwordHash)
+            throw new ResourceError(400, 'New accounts require a password.')
+          const user =
+            existing ??
+            (await tx.user.create({
+              data: { email, passwordHash: passwordHash! },
+            }))
+          const where = { projectId_userId: { projectId, userId: user.id } }
+          const previous = await tx.membership.findUnique({ where })
+          if (
+            role !== 'Admin' &&
+            previous?.role === 'Admin' &&
+            (await tx.membership.count({
+              where: { projectId, role: 'Admin' },
+            })) === 1
+          ) {
+            throw new ResourceError(409, 'Keep at least one project admin.')
+          }
+          await tx.membership.upsert({
+            where,
+            create: { projectId, userId: user.id, role },
+            update: { role },
+          })
+          return { id: user.id, email, role }
+        })
+        res.json(member)
+      } catch (error) {
+        next(error)
+      }
+    }
+  )
 
   return { routes, authorize, identity, roleOf }
 }

@@ -29,20 +29,11 @@ npm run db:tool -- compare mockData/DB.json
 
 ## API
 
-| 方法與路徑 | 請求或用途 | 成功狀態 |
-| --- | --- | --- |
-| GET /resources | 取得展開的 key、value 清單 | 200 |
-| POST /resources | `{"key":"messages.greeting","value":"Hello"}` | 201 |
-| PUT /resources/messages.greeting | `{"value":"Hi"}` | 200 |
-| DELETE /resources/messages.greeting | 刪除單一值 | 204 |
-| GET /download/example | 下載 Excel 範例 | 200 |
-
-鍵名可用英數、底線與連字號，路徑最長 256 字元。接受字串或有限數字，父層必須存在。陣列只能從尾端新增，刪除後索引會重排。格式錯誤回傳 400，找不到路徑回傳 404，重複新增或覆寫容器回傳 409，檔案存取失敗回傳 500。
+設定路徑包含專案與環境。型別、分頁、批次匯入匯出，以及條件更新的請求格式見 [API 契約](packages/contracts/README.md) 及 [OpenAPI](packages/contracts/openapi.yaml)。
 
 ## 設計取捨
 
-- 控制器負責 HTTP，service 使用舊資料的路徑規則，repository 以 Prisma 和 PostgreSQL 讀寫。
-- 每個環境的舊設定存為一份 JSONB。交易先鎖定該環境的資料列，再讀取及修改，保留陣列順序與既有路徑語意，並避免多個 API 程序各自覆蓋。
+- 舊 JSON 保留作為遷移輸入。設定逐鍵儲存，環境與 key 共同組成唯一鍵。交易鎖定環境，確認版本後修改資料，每個設定的版本獨立遞增。
 - 匯入在空白環境一次寫入資料與輸入檔雜湊。重跑相同檔案會略過。損壞或不符規格的輸入會在寫入前中止，修正輸入後即可重試。比對若失敗，保留原檔，並在新建的本機資料庫重新演練。
 - 認證在 Express 讀取最新專案角色，每次寫入均檢查權限。存取權杖留在前端記憶體，刷新權杖透過 HttpOnly cookie 傳送。
 

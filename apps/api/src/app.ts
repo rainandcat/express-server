@@ -1,9 +1,8 @@
 import express, { type ErrorRequestHandler } from 'express'
 import type { PrismaClient } from '@prisma/client'
 import { createAuth } from './auth'
-import { createRoutes } from './controller'
-import { createResourceService } from './service'
-import { defaultProject, type Repository } from './repository'
+import { projectRoutes } from './projects'
+import { defaultProject } from './repository'
 import { ResourceError } from './resourceError'
 
 const handleError: ErrorRequestHandler = (error, _req, res, next) => {
@@ -27,16 +26,12 @@ const handleError: ErrorRequestHandler = (error, _req, res, next) => {
   res.status(500).json({ error: 'Could not access configuration.' })
 }
 
-export function createApp(
-  repository: Repository,
-  client: PrismaClient,
-  projectId = defaultProject
-) {
+export function createApp(client: PrismaClient) {
   const app = express()
-  const auth = createAuth(client, projectId)
+  const auth = createAuth(client, defaultProject)
   app.use(express.json())
   app.use(auth.routes)
-  app.use(createRoutes(createResourceService(repository), auth))
+  app.use(projectRoutes(client, auth))
   app.use(handleError)
   return app
 }

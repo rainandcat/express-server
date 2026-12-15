@@ -2,9 +2,11 @@
 import { onMounted, ref } from 'vue'
 import { api, useAuth } from '@/auth'
 import { requestError } from '@/resource'
+import { useScope } from '@/scope'
 import type { ProjectRole, SessionUser } from '@config-manager/contracts'
 
 const auth = useAuth()
+const scope = useScope()
 const members = ref<SessionUser[]>([])
 const email = ref('')
 const password = ref('')
@@ -14,7 +16,9 @@ const pending = ref(false)
 const status = ref('')
 
 async function load() {
-  members.value = (await api.get<SessionUser[]>('/members')).data
+  members.value = (
+    await api.get<SessionUser[]>(scope.projectUrl + '/members')
+  ).data
 }
 
 onMounted(() =>
@@ -29,7 +33,7 @@ async function save() {
   error.value = ''
   status.value = ''
   try {
-    await api.put('/members', {
+    await api.put(scope.projectUrl + '/members', {
       email: email.value,
       role: role.value,
       password: password.value || undefined,

@@ -1,55 +1,70 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuth } from '@/auth'
-import { requestError } from '@/resource'
+import type { TypedSetting } from '@config-manager/contracts'
+import { displayValue, exportResources, requestError } from '@/resource'
 import { useResources } from '@/resource/store'
+import { useScope } from '@/scope'
 
 const router = useRouter()
 const route = useRoute()
-const auth = useAuth()
-const canEdit = computed(
-  () => auth.user?.role === 'Editor' || auth.user?.role === 'Admin'
-)
+const scope = useScope()
 const store = useResources()
 const keyFilter = ref('')
 const valueFilter = ref('')
-const deleteKey = ref<string>()
+const selected = shallowRef<TypedSetting>()
 const deleting = ref(false)
 const deleteError = ref('')
-
-const rows = computed(() =>
-  store.rows.filter(
-    ({ key, value }) =>
-      key.toLowerCase().includes(keyFilter.value.toLowerCase()) &&
-      String(value).includes(valueFilter.value)
-  )
-)
+const exportError = ref('')
+const pages = computed(() => Math.ceil(store.total / 25))
 const deleteOpen = computed({
-  get: () => deleteKey.value !== undefined,
+  get: () => !!selected.value,
   set: (open) => {
-    if (!open && !deleting.value) deleteKey.value = undefined
+    if (!open && !deleting.value) selected.value = undefined
   },
 })
 
-onMounted(store.load)
+function load(page = 1) {
+  if (scope.environmentUrl)
+    return store.load(keyFilter.value, valueFilter.value, page)
+}
 
-function confirmDelete(key: string) {
+watch(
+  () => scope.environmentUrl,
+  () => {
+    selected.value = undefined
+    store.clear()
+    void load()
+  },
+  { immediate: true }
+)
+watch([keyFilter, valueFilter], () => load())
+
+function askDelete(row: TypedSetting) {
   deleteError.value = ''
-  deleteKey.value = key
+  selected.value = row
 }
 
 async function remove() {
-  if (deleteKey.value === undefined || deleting.value) return
+  if (!selected.value || deleting.value) return
   deleting.value = true
   deleteError.value = ''
   try {
-    await store.remove(deleteKey.value)
-    deleteKey.value = undefined
+    await store.remove(selected.value, keyFilter.value, valueFilter.value)
+    selected.value = undefined
   } catch (issue) {
     deleteError.value = requestError(issue, 'Delete failed.')
   } finally {
     deleting.value = false
+  }
+}
+
+async function download() {
+  exportError.value = ''
+  try {
+    await exportResources()
+  } catch (issue) {
+    exportError.value = requestError(issue, 'Export failed.')
   }
 }
 </script>
@@ -60,57 +75,94 @@ async function remove() {
       You do not have permission to open that page.
     </p>
     <h1 class="mb-4 text-xl font-semibold">
-      Configuration · {{ rows.length }} keys
+      Configuration · {{ store.total }} keys
     </h1>
-    <div class="mb-4 flex flex-wrap gap-3">
-      <el-input
-        v-model="keyFilter"
-        aria-label="Filter by key"
-        placeholder="Please enter key"
-        class="!w-auto"
-      />
-      <el-input
-        v-model="valueFilter"
-        aria-label="Filter by value"
-        placeholder="Please enter value"
-        class="!w-auto"
-      />
-    </div>
-    <p v-if="store.loading" role="status">Loading resources…</p>
-    <div v-else-if="store.error" role="alert">
-      <p>{{ store.error }}</p>
-      <el-button @click="store.load">Retry</el-button>
-    </div>
-    <p v-else-if="!rows.length" role="status">No resources found.</p>
-    <table v-else class="w-full table-auto bg-white text-left">
-      <thead class="bg-tableColor text-white">
-        <tr>
-          <th scope="col" class="p-3">Key</th>
-          <th scope="col" class="p-3">Value</th>
-          <th v-if="canEdit" scope="col" class="p-3">Operations</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="row.key" class="border-b">
-          <td class="break-all p-3">{{ row.key }}</td>
-          <td class="break-all p-3">{{ row.value }}</td>
-          <td v-if="canEdit" class="whitespace-nowrap p-3">
-            <el-button
-              link
-              type="primary"
-              @click="router.push({ name: 'edit', query: { key: row.key } })"
-              >Edit</el-button
-            >
-            <el-button link type="danger" @click="confirmDelete(row.key)"
-              >Delete</el-button
-            >
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <p v-if="!scope.environmentUrl" role="status">
+      Select an environment to view settings.
+    </p>
+    <template v-else>
+      <div class="mb-4 flex flex-wrap gap-3">
+        <el-input
+          v-model="keyFilter"
+          aria-label="Filter by key"
+          placeholder="Please enter key"
+          class="!w-auto"
+        />
+        <el-input
+          v-model="valueFilter"
+          aria-label="Filter by value"
+          placeholder="Please enter value"
+          class="!w-auto"
+        />
+        <router-link v-if="scope.canWrite" to="/import">Import</router-link>
+        <el-button v-if="scope.canWrite" @click="download"
+          >Export JSON</el-button
+        >
+      </div>
+      <p v-if="exportError" role="alert">{{ exportError }}</p>
+      <p v-if="store.loading" role="status">Loading resources…</p>
+      <div v-else-if="store.error" role="alert">
+        <p>{{ store.error }}</p>
+        <el-button @click="load()">Retry</el-button>
+      </div>
+      <p v-else-if="!store.rows.length" role="status">No resources found.</p>
+      <div v-else class="overflow-auto">
+        <table class="w-full table-auto bg-white text-left">
+          <thead class="bg-tableColor text-white">
+            <tr>
+              <th scope="col" class="p-3">Key</th>
+              <th scope="col" class="p-3">Value</th>
+              <th scope="col" class="p-3">Type</th>
+              <th scope="col" class="p-3">Version</th>
+              <th v-if="scope.canWrite" scope="col" class="p-3">Operations</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in store.rows" :key="row.key" class="border-b">
+              <td class="break-all p-3">{{ row.key }}</td>
+              <td class="break-all p-3">
+                {{ displayValue(row.value, row.type) }}
+              </td>
+              <td class="p-3">{{ row.type }}</td>
+              <td class="p-3">{{ row.version }}</td>
+              <td v-if="scope.canWrite" class="whitespace-nowrap p-3">
+                <el-button
+                  link
+                  type="primary"
+                  @click="
+                    router.push({ name: 'edit', query: { key: row.key } })
+                  "
+                  >Edit</el-button
+                >
+                <el-button link type="danger" @click="askDelete(row)"
+                  >Delete</el-button
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <nav
+        v-if="pages > 1"
+        aria-label="Settings pages"
+        class="mt-4 flex items-center gap-3"
+      >
+        <el-button
+          :disabled="store.loading || store.page <= 1"
+          @click="load(store.page - 1)"
+          >Previous</el-button
+        >
+        <span>Page {{ store.page }} of {{ pages }}</span>
+        <el-button
+          :disabled="store.loading || store.page >= pages"
+          @click="load(store.page + 1)"
+          >Next</el-button
+        >
+      </nav>
+    </template>
     <el-dialog
       v-model="deleteOpen"
-      :title="'Delete ' + deleteKey + '?'"
+      :title="'Delete ' + selected?.key + '?'"
       :close-on-click-modal="!deleting"
       :close-on-press-escape="!deleting"
     >

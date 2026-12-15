@@ -2,14 +2,20 @@
 
 瀏覽器透過 `/api` 呼叫下列路徑。Vite 代理會移除該前綴。機器可讀的契約見 [OpenAPI](openapi.yaml)。
 
-`POST /auth/login` 接收帳號與密碼，回傳短效 bearer token 並設定 refresh cookie。`POST /auth/refresh` 會輪替兩個 token，`POST /auth/logout` 撤銷工作階段，`GET /auth/me` 回傳身分與角色。Viewer 可讀設定，Editor 與 Admin 可寫入及下載範例，只有 Admin 可讀寫 `/members`。未驗證時回傳 401，角色不符時回傳 403。
+`POST /auth/login` 接收帳號與密碼，回傳短效 bearer token 並設定 refresh cookie。`POST /auth/refresh` 輪替兩個 token，`POST /auth/logout` 撤銷工作階段，`GET /auth/me` 回傳身分與預設專案角色。
+
+`GET /projects` 回傳登入者可存取的專案與角色。以下設定路徑均以 `/projects/{projectId}/environments/{environmentId}` 為前綴。Viewer 可讀，Editor 與 Admin 可寫入與匯入匯出，只有 Admin 可讀寫 `/projects/{projectId}/members`。未驗證時回傳 401，角色不符時回傳 403。
 
 | 方法 | 路徑 | 成功結果 |
 | --- | --- | --- |
-| GET | `/resources` | 200，回傳展開後的 `{ key, value }` 陣列 |
-| POST | `/resources` | 201，接收並回傳 `{ key, value }` |
-| PUT | `/resources/:key` | 200，接收 `{ value }` 並回傳 `{ key, value }` |
-| DELETE | `/resources/:key` | 204 |
-| GET | `/download/example` | 200，下載 `example.xlsx` |
+| GET | `/settings` | 200，支援 `q`、`value`、`page`、`size` |
+| POST | `/settings` | 201，接收 `{ key, type, value }` 並回傳含版本的設定 |
+| GET | `/settings/:key` | 200，回傳含版本的設定 |
+| PUT | `/settings/:key` | 200，接收 `{ type, value, version }` 並回傳新設定與版本 |
+| DELETE | `/settings/:key` | 204，接收 `{ version }` |
+| GET | `/example` | 200，下載 `example.xlsx` |
+| GET | `/export` | 200，回傳 `{ format: 1, settings: [...] }` |
+| POST | `/import?preview=true` | 200，預覽有效筆數及錯誤列 |
+| POST | `/import` | 200 或 409，整批套用，或保留全部原值並回報錯誤列 |
 
-設定值為字串或有限數字。支援點號和陣列索引，父層必須存在。陣列從尾端新增，刪除後重新編排索引。物件欄位可依 key 比對。400 表示輸入無效，404 表示路徑不存在，409 表示重複新增或嘗試覆寫容器，500 表示讀寫失敗。錯誤格式為 `{ error }`。
+型別為 String、Number、Boolean 或 JSON。舊 JSON 匯入保留展開後的點號與陣列索引。各設定依 key 獨立儲存及版控，刪除後其他鍵名保留。匯入時更新既有資料需要附上該列目前的 `version`。過期版本回傳 409。
