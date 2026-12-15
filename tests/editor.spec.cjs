@@ -18,6 +18,14 @@ let baseURL
 let client
 const password = 'config-test-password'
 
+if (process.env.PORTFOLIO_CAPTURE === '1') {
+  test('portfolio capture', async ({ browser }, info) => {
+    test.setTimeout(180000)
+    const { capture } = require('./portfolio.cjs')
+    await capture({ browser, info, client, baseURL, login, createSettings })
+  })
+}
+
 if (process.env.PHASE09_CAPTURE) {
   test('capture the Phase 09 comparison', async ({ page }, testInfo) => {
     const service = createSettings(client, 'default-staging')

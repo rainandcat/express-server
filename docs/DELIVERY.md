@@ -9,5 +9,7 @@
 | R05 | 不可覆寫快照、還原與稽核 | Phase 05 `8898060`。還原 V4、稽核篩選及資料庫失敗注入。 |
 | R06 | Dashboard、主題、鍵盤與響應式 | Phase 06 `605022f`。[390、768、1440 px 的深淺色證據](evidence/README.md)，對話框焦點回復。 |
 | R07 | Compose、CI、本機回復及演練 | Phase 07 `58ff5a9`。Phase 08 驗證依 [階段紀錄](../AGENT-LOOP.md) 與 [演練輸出](evidence/interview-runs.json)。 |
+| R08 | 管理介面、行內編輯及版本比較 | Phase 09 `b8b8b41`。[雙主題、三種寬度與操作證據](evidence/phase-09/README.md)。 |
+| R09 | 雙語首頁及可重錄的電商示範 | Phase 10 [展示區](../README.md#demo)。執行 `npm run demo:capture` 重建截圖、雙視窗 GIF 與三段錄影。 |
 
 驗收範圍為本機。GitHub Actions 的工作流程以 actionlint 與本機等效步驟驗證。正式環境部署與外部發布需要另外授權。效能量測僅代表本機測試條件。

@@ -15,6 +15,7 @@
     "test:http": "node scripts/test-database.cjs http",
     "test": "npm run test:http && npm run test:unit -- --run",
     "test:e2e": "node scripts/test-database.cjs e2e",
+    "demo:capture": "node scripts/test-database.cjs portfolio",
     "lint": "eslint apps packages scripts tests playwright.config.cjs --ext .vue,.js,.cjs,.ts --ignore-path .gitignore",
     "format:check": "prettier --check \"apps/**/*.{js,cjs,ts,vue,css,html,json}\" \"packages/**/*.ts\" \"tests/**/*.cjs\" \"scripts/**/*.cjs\" playwright.config.cjs",
     "typecheck": "vue-tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json",

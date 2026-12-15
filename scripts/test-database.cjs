@@ -15,7 +15,8 @@ function command(exe, args, options) {
 
 async function run() {
   const test = process.argv[2]
-  if (!['http', 'e2e'].includes(test)) throw new Error('Select http or e2e.')
+  if (!['http', 'e2e', 'portfolio'].includes(test))
+    throw new Error('Select http, e2e or portfolio.')
   const name = 'express-server-test-' + randomBytes(6).toString('hex')
   const password = randomBytes(24).toString('hex')
   const docker = (...args) => command('docker', args, { encoding: 'utf8' })
@@ -66,7 +67,19 @@ async function run() {
     npm('run', 'build:api')
     if (test === 'http')
       npm('run', 'test:http', '--workspace', '@config-manager/api')
-    else npm('exec', '--', 'playwright', 'test', ...process.argv.slice(3))
+    else if (test === 'portfolio') {
+      process.env.PORTFOLIO_CAPTURE = '1'
+      npm(
+        'exec',
+        '--',
+        'playwright',
+        'test',
+        'editor.spec.cjs',
+        '-g',
+        'portfolio capture',
+        '--workers=1'
+      )
+    } else npm('exec', '--', 'playwright', 'test', ...process.argv.slice(3))
   } finally {
     if (running) docker('stop', '--time', '2', name)
   }

@@ -1,6 +1,6 @@
 # Configuration Management Platform 開發規格與 Agent 執行計畫
 
-規格版本 v1.1 · 2026-12-15 · 專案 `express-server` · 起點 `interview-ready@2472e46`
+規格版本 v1.2 · 2026-12-15 · 專案 `express-server` · 起點 `interview-ready@2472e46`
 
 這份文件整合產品 SPEC、ROADMAP、各階段 SPEC 與 PLAN、驗收紀錄及交接規則。參考工作區的 `AI Template/README.md`、`PLAN.template.md` 及前後端 `AGENTS.md`。執行 Agent 只拿到本專案時，也可依本文件接手。
 
@@ -20,6 +20,7 @@
 | R06 操作體驗 | 使用者可在管理介面完成上述流程，失敗時知道如何恢復 | 06 |
 | R07 交付 | 可重建容器、執行 CI 檢查並依文件完成五分鐘展示 | 07、08 |
 | R08 管理介面改版 | 能辨識操作環境、快速編輯設定、比較版本並追溯還原，兼顧手機、鍵盤與雙主題 | 09 |
+| R09 作品展示 | 從雙語 README 觀看真實操作，能重建截圖與錄影並追查技術決策及量測來源 | 10 |
 
 ### 建議的產品規則與邊界
 
@@ -51,6 +52,7 @@
 | 07 | 容器與 CI/CD | phase-07-devops | 06 已驗收並提交 |
 | 08 | 面試交付與最終驗收 | phase-08-release | 07 已驗收並提交 |
 | 09 | 管理後台 UI/UX 改版 | phase-09-ui-ux | 08 已驗收並提交 |
+| 10 | 作品首頁與展示錄影 | phase-10-portfolio | 09 已驗收並提交 |
 
 - `PLAN_ONLY` 只規劃。
 - `PHASE_LOOP NN` 執行指定階段，驗收後建立本機 commit，核對成功即停止交接。
@@ -72,7 +74,7 @@
 1. 依階段內編號與依賴選取一個未完成任務，先讀對應 SPEC。完成可從正常入口觀察的功能後勾選 I。只做前端畫面或只用 mock 無法完成跨端驗收。
 2. 執行同號 V 與受影響的回歸檢查。逐項把工作目錄、命令或操作、輸入、預期、實際結果、證據位置填入該階段，再勾選通過項。缺少環境或未實際執行時保持未勾選。
 3. 失敗先找原因，修復後重跑失敗項與回歸。建議同一任務連續三次修復後驗證仍失敗即標記 BLOCKED，跨會話累計。記錄原因、每次嘗試、最小恢復條件，繼續本階段其他不受阻任務。不得刪除斷言、跳過失敗測試或降低驗收標準來過關。
-4. 每階段同步更新 `INTERVIEW.md`，記錄本階段問題、選型、替代方案、取捨、面試追問和對應程式碼或測試。重要決策寫入 `docs/decisions/`。若沒有新決策，引用既有紀錄即可。
+4. 從 Phase 10 起，面試展示沿用 `README.md` 與 `docs/INTERVIEW-DEMO.md`，依變更更新操作流程、設計取捨及證據。歷史階段提及的根目錄面試筆記已移除。重要決策參照 `docs/decisions/`。
 
 ### 階段提交規則
 
@@ -440,6 +442,31 @@
 
 **驗收通過後必須提交**　`git commit -m "feat(phase-09): redesign the configuration management interface"`。核對新 SHA、提交內容與既有工作區變更，回報後停止。不 push、不 merge、不部署。
 
+### Phase 10　作品首頁與展示錄影
+
+**SPEC**　R09。訪客不需安裝即可從 README 了解操作、衝突與還原。維護者可重建相同情境，與手動示範及前期效能量測分開。
+
+**PLAN**　從 Phase 09 的 `b8b8b4153dd574c81819afa3cdd08d96b7039940` 建立 `feature/phase-10-portfolio`。依使用者指示在本階段納入既有 AGENTS.md、README.md 變更和 INTERVIEW.md 刪除。沿用現有文件。
+
+- [x] P10-I01　重整雙語 README，加入技術徽章、首圖、圖庫、架構、技術取捨、量測來源與 Agent 交接方式。
+- [x] P10-V01　核對本機連結、錨點、圖檔與 Phase 08 量測條件。
+- [x] P10-I02　由隔離的 PostgreSQL 建立 Atlas Commerce 測試資料，使用 Playwright 擷取五張畫面。
+- [x] P10-V02　核對 Staging 摘要為 15 筆，設定列表、亮暗主題、版本比較與還原事件可見。
+- [x] P10-I03　錄製新增到刪除、雙視窗衝突、還原與稽核三段 MP4，轉出可在 README 播放的 GIF。
+- [x] P10-V03　確認 409 後草稿保留、還原建立 V3，檢查輸出媒體可解碼。
+- [x] P10-C1　執行完整回歸及獨立展示流程，保存輸出。
+- [x] P10-C2　審閱變更與既有檔案清單，排除測試暫存檔、工具套件及本機環境設定。
+
+**執行紀錄**　根目錄，Windows、Node.js 22、Docker PostgreSQL 16、Playwright Chromium、FFmpeg。實作 3/3，驗證 3/3，驗收通過，待提交。
+
+| 項目 | 執行與預期 | 實際結果 |
+| --- | --- | --- |
+| P10-V01 | PowerShell 檢查 README 相對路徑及頁內連結，對照原始量測摘要 | 37 個連結及錨點可解析。保留兩輪本機 GET 條件與數字，未重跑基準測試。 |
+| P10-V02–03 | `npm run demo:capture` 驗證實際操作並編碼；FFmpeg 解碼及抽幀檢視 | 初次錄製時建立頁切換前通用 textbox 匹配到兩個搜尋欄，改為定位 Resource JSON。重跑 1/1 通過。5 PNG、3 MP4、1 GIF 均可解碼，見 [展示區](README.md#demo)。 |
+| P10-C1 | `npm run verify` | lint、格式、型別、7 HTTP、3 元件、11 E2E、雙端建置及 23 個 API 操作契約核對通過。 |
+
+**階段提交**　`feat(phase-10): showcase configuration workflows with reproducible browser demos`。依第 3 節核對 SHA 後交接，不推送。
+
 ## 5. 證據與交接格式
 
 在對應階段的「執行紀錄」下複製並填寫下表，每一個 V 項保留一列，另記整合與回歸。操作證據可引用測試名稱、可重現輸出摘要或去識別化截圖位置，避免只留「已通過」。尚未執行的欄位保持待填。
@@ -462,13 +489,14 @@
 - 舊測試與新規格衝突時記錄契約差異及替代驗收，保留原有保證中仍適用的部分。若前置驗收失效，先補驗與提交，再繼續下游階段。
 - v1.0 為首次規劃，初始續作位置為 P00-I01。實際驗收與交接狀態見各階段執行紀錄。
 - v1.1（2026-12-15）新增 R08、P09-I01 至 I07 及對應驗收。保留 Phase 00–08 的既有驗收紀錄；Phase 09 另驗受影響流程。
+- v1.2（2026-12-15）新增 R09 與 Phase 10 作品展示驗收。舊階段證據留在原處。
 
 ## 7. 給下一位 Agent 的指令範例
 
 單階段執行時可使用以下指令。
 
-> 讀取 express-server/AGENT-LOOP.md，執行 PHASE_LOOP 09。核對 Phase 08 提交與現有 feature/phase-09-ui-ux 分支，保留工作區既有變更，從 P09-I01 開始實作、驗證、修復及回填證據。全部驗收通過後建立本機階段 commit，核對 SHA 並交接後停止。不 push、不 merge、不部署。
+> 讀取 express-server/AGENT-LOOP.md，執行 PHASE_LOOP 10。核對 Phase 09 提交與 feature/phase-10-portfolio 分支，若本階段已提交，先核對證據並回報，不重複實作。否則從首個未完成項接續。全部驗收通過後建立本機階段 commit，核對 SHA 並交接後停止。不 push、不 merge、不部署。
 
 連續執行時可使用以下指令。
 
-> 讀取 express-server/AGENT-LOOP.md，執行 FULL_LOOP 00..09。從第一個尚未驗收並提交的階段接手。每階段驗收通過後必須建立獨立本機 commit，確認新 SHA 和提交內容後才可建立或接手下一階段分支。若驗收或提交失敗，留在原階段修復或回報阻礙。不 push、不 merge、不部署。
+> 讀取 express-server/AGENT-LOOP.md，執行 FULL_LOOP 00..10。從第一個尚未驗收並提交的階段接手。每階段驗收通過後必須建立獨立本機 commit，確認新 SHA 和提交內容後才可建立或接手下一階段分支。若驗收或提交失敗，留在原階段修復或回報阻礙。不 push、不 merge、不部署。
