@@ -1,0 +1,127 @@
+openapi: 3.1.0
+info:
+  title: Configuration Manager API
+  version: 0.2.0
+servers:
+  - url: /api
+paths:
+  /resources:
+    get:
+      operationId: listResources
+      responses:
+        '200':
+          description: Flattened settings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Resource'
+        '500':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createResource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Resource'
+      responses:
+        '201':
+          $ref: '#/components/responses/Resource'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /resources/{key}:
+    parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+          maxLength: 256
+    put:
+      operationId: updateResource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value:
+                  $ref: '#/components/schemas/ResourceValue'
+      responses:
+        '200':
+          $ref: '#/components/responses/Resource'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteResource
+      responses:
+        '204':
+          description: Resource removed
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /download/example:
+    get:
+      operationId: downloadExample
+      responses:
+        '200':
+          description: XLSX workbook
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+components:
+  schemas:
+    ResourceValue:
+      type: [string, number]
+    Resource:
+      type: object
+      required: [key, value]
+      properties:
+        key:
+          type: string
+          maxLength: 256
+        value:
+          $ref: '#/components/schemas/ResourceValue'
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+  responses:
+    Error:
+      description: API error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Resource:
+      description: Saved setting
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Resource'

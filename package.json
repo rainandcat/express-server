@@ -8,17 +8,20 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace @config-manager/web --",
-    "build": "npm run build --workspace @config-manager/web",
+    "build": "npm run build:api && npm run build --workspace @config-manager/web",
     "preview": "npm run preview --workspace @config-manager/web --",
-    "server": "npm run start --workspace @config-manager/api",
+    "server": "npm run build:api && npm run start --workspace @config-manager/api",
     "test:unit": "npm run test:unit --workspace @config-manager/web --",
-    "test:http": "npm run test:http --workspace @config-manager/api",
+    "test:http": "node scripts/test-database.cjs http",
     "test": "npm run test:http && npm run test:unit -- --run",
-    "test:e2e": "playwright test",
-    "lint": "eslint apps tests playwright.config.cjs --ext .vue,.js,.cjs,.ts --ignore-path .gitignore",
-    "format:check": "prettier --check \"apps/**/*.{js,cjs,ts,vue,css,html,json}\" \"packages/**/*.ts\" \"tests/**/*.cjs\" playwright.config.cjs",
-    "typecheck": "vue-tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/jsconfig.json",
-    "verify": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:e2e && npm run build"
+    "test:e2e": "node scripts/test-database.cjs e2e",
+    "lint": "eslint apps packages scripts tests playwright.config.cjs --ext .vue,.js,.cjs,.ts --ignore-path .gitignore",
+    "format:check": "prettier --check \"apps/**/*.{js,cjs,ts,vue,css,html,json}\" \"packages/**/*.ts\" \"tests/**/*.cjs\" \"scripts/**/*.cjs\" playwright.config.cjs",
+    "typecheck": "vue-tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json",
+    "verify": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:e2e && npm run build",
+    "build:api": "npm run build --workspace @config-manager/api",
+    "db:migrate": "npm run db:migrate --workspace @config-manager/api",
+    "db:tool": "npm run build:api && npm run db:tool --workspace @config-manager/api --"
   },
   "devDependencies": {
     "eslint": "^8.5.0",

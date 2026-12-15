@@ -1,0 +1,62 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { PrismaClient } from '@prisma/client'
+import { createRepository, seedDatabase } from './repository'
+import { flatten, validateDocument } from './legacyData'
+import { ResourceError } from './resourceError'
+
+export async function importJsonFile(client: PrismaClient, filename: string) {
+  const bytes = await readFile(filename)
+  let input
+  try {
+    input = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''))
+  } catch {
+    throw new ResourceError(400, 'Invalid JSON file.')
+  }
+  const data = validateDocument(input)
+  const hash = createHash('sha256').update(bytes).digest('hex')
+  return createRepository(client).importDocument(data, hash)
+}
+
+export async function compareJsonFile(client: PrismaClient, filename: string) {
+  const input = validateDocument(
+    JSON.parse((await readFile(filename, 'utf8')).replace(/^\uFEFF/, ''))
+  )
+  const expected = new Map(flatten(input).map(({ key, value }) => [key, value]))
+  const rows = flatten(await createRepository(client).read())
+  if (
+    rows.length !== expected.size ||
+    rows.some(({ key, value }) => expected.get(key) !== value)
+  ) {
+    throw new Error('Database differs from JSON input.')
+  }
+  return rows.length
+}
+
+async function run() {
+  const [command, filename] = process.argv.slice(2)
+  const client = new PrismaClient()
+  try {
+    if (command === 'seed') await seedDatabase(client)
+    else if (command === 'import' && filename)
+      console.log(
+        (await importJsonFile(client, filename))
+          ? 'Imported JSON.'
+          : 'Source was already imported.'
+      )
+    else if (command === 'compare' && filename)
+      console.log(
+        'Matching entries: ' + (await compareJsonFile(client, filename))
+      )
+    else throw new Error('Use seed, import <file>, or compare <file>.')
+  } finally {
+    await client.$disconnect()
+  }
+}
+
+if (require.main === module) {
+  run().catch((error: Error) => {
+    console.error(error.message)
+    process.exitCode = 1
+  })
+}

@@ -4,14 +4,26 @@
 
 ## 本機啟動
 
-使用 Node.js 22（測試版本 22.14.0），在專案根目錄執行 `npm ci`。開兩個終端機分別執行 `npm run server` 和 `npm run dev`，開啟 http://localhost:8666 。Vite 會把 `/api` 開頭的請求轉給 3030 埠的 Express，並移除前綴。
+使用 Node.js 22（測試版本 22.14.0）和 Docker，從專案根目錄安裝依賴與啟動本機資料庫。
+
+```powershell
+npm ci
+docker run -d --name config-manager-local -p 127.0.0.1:5432:5432 -e POSTGRES_DB=config_manager -e POSTGRES_PASSWORD=local-config -v config-manager-data:/var/lib/postgresql/data postgres:16-alpine
+Copy-Item apps/api/.env.example apps/api/.env
+npm run db:migrate
+npm run db:tool -- seed
+npm run db:tool -- import mockData/DB.json
+npm run db:tool -- compare mockData/DB.json
+```
+
+資料庫啟動後再套用 migration。開兩個終端機分別執行 `npm run server` 和 `npm run dev`，開啟 http://localhost:8666 。Vite 會把 `/api` 請求轉給 3030 埠的 Express。
 
 ## 三分鐘展示
 
 1. 在首頁搜尋 `menu.page`，觀察陣列如何展開成可編輯的路徑。
 2. 點選 **Create resource**，貼上 `{"key":"messages.greeting","value":"Hello Taipei"}` 並儲存。再次新增相同資料，展示 409 錯誤與原值保留。
 3. 回到 **Resources**，搜尋 `greeting`，點選 **Edit**。重新整理頁面後修改文案並儲存。搜尋新文案，刪除這筆示範資料，再清空搜尋確認結果。
-4. 執行 `npm test` 展示並行請求與寫入失敗測試。測試使用獨立暫存資料。手動示範預設會修改 `apps/api/mockData/DB.json`，也可複製該檔並在 `apps/api/.env` 設定 `CONFIG_DATA_FILE` 指向副本。
+4. 執行 `npm test` 展示並行請求與交易回滾。測試會自動使用一個新的本機 PostgreSQL 容器。
 
 ## API
 
@@ -27,9 +39,9 @@
 
 ## 設計取捨
 
-- 路由與控制器負責 HTTP，`dataProcessing.js` 處理路徑與資料規則，`fileAsync.js` 負責檔案讀寫。測試可以替換儲存位置。
-- 若兩個請求都先讀到同一份舊檔，再各自寫回，後寫入的請求可能抹掉先前的變更。單一 Node.js 行程內以 Promise 佇列依序完成讀取、修改、寫入。先寫入同目錄暫存檔，替換成功才回覆。失敗請求不會中斷後續佇列。
-- 每次修改都會重寫整份 JSON，適合小型本機設定。多行程部署可改用具交易能力的資料庫。多人編輯相同欄位仍會以最後寫入為準，可加上版本檢查避免覆寫過期資料。
+- 控制器負責 HTTP，service 使用舊資料的路徑規則，repository 以 Prisma 和 PostgreSQL 讀寫。
+- 每個環境的舊設定存為一份 JSONB。交易先鎖定該環境的資料列，再讀取及修改，保留陣列順序與既有路徑語意，並避免多個 API 程序各自覆蓋。
+- 匯入在空白環境一次寫入資料與輸入檔雜湊。重跑相同檔案會略過。損壞或不符規格的輸入會在寫入前中止，修正輸入後即可重試。比對若失敗，保留原檔，並在新建的本機資料庫重新演練。
 - 目前沒有登入、權限管理或異動紀錄，僅供本機示範。
 
 ## 驗證

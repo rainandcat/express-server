@@ -3,23 +3,29 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { createRequire } = require('node:module')
 const { expect, test } = require('@playwright/test')
-const { createApp } = require('../apps/api/app')
-const { createStore } = require('../apps/api/utils/fileAsync')
+const { createApp } = require('../apps/api/dist/app')
+const {
+  createRepository,
+  seedDatabase,
+} = require('../apps/api/dist/repository')
+const { PrismaClient } = createRequire(
+  path.resolve(__dirname, '../apps/api/package.json')
+)('@prisma/client')
 
 let api
 let web
 let baseURL
+let client
 
 // Playwright requires a destructured fixture argument, even when unused.
 // eslint-disable-next-line no-empty-pattern
-test.beforeAll(async ({}, testInfo) => {
-  const dataFile = testInfo.outputPath('settings.json')
-  await fs.mkdir(path.dirname(dataFile), { recursive: true })
-  await fs.writeFile(
-    dataFile,
-    JSON.stringify({ messages: { example: 'Hello' } })
-  )
-  api = createApp(createStore(dataFile)).listen(0, '127.0.0.1')
+test.beforeAll(async ({}) => {
+  if (!process.env.TEST_DATABASE_URL) throw new Error('Use npm run test:e2e.')
+  client = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL })
+  await seedDatabase(client)
+  const repository = createRepository(client)
+  await repository.change(() => ({ messages: { example: 'Hello' } }))
+  api = createApp(repository).listen(0, '127.0.0.1')
   await once(api, 'listening')
 
   const webRoot = path.resolve(__dirname, '../apps/web')
@@ -47,6 +53,7 @@ test.afterAll(async () => {
         api.close((error) => (error ? reject(error) : resolve()))
       })
     }
+    await client?.$disconnect()
   }
 })
 
