@@ -1,27 +1,16 @@
-<script>
-export default { name: 'AppLayout' }
+<script setup lang="ts">
+defineOptions({ name: 'AppLayout' })
 </script>
 
 <template>
-  <div class="w-full">
-    <el-header class="bg-primary leading-11">
-      <ul class="flex justify-between items-center h-full">
-        <li class="text-white font-semibold">JSON Config Manager</li>
-        <li class="list-none">
-          <router-link to="/create">+ Create resource</router-link>
-        </li>
-      </ul>
-    </el-header>
-    <el-main>
-      <router-view />
-    </el-main>
-  </div>
+  <header
+    class="flex flex-wrap items-center justify-between gap-4 bg-primary px-6 py-4 text-white"
+  >
+    <strong>JSON Config Manager</strong>
+    <nav aria-label="Main navigation" class="flex gap-5">
+      <router-link to="/">Resources</router-link>
+      <router-link to="/create">+ Create resource</router-link>
+    </nav>
+  </header>
+  <router-view />
 </template>
-
-<style lang="scss" scoped>
-.el-header {
-  a {
-    @apply text-white;
-  }
-}
-</style>

@@ -1,86 +1,88 @@
-<script>
-import { addResourcesApi, downloadExampleApi } from '@/resource'
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import ResourceForm from '@/components/ResourceForm.vue'
+import { createResource, downloadExample, requestError } from '@/resource'
+import { useSubmission } from '@/resource/useSubmission'
 
-export default {
-  data() {
-    return {
-      inputValue: '',
+const router = useRouter()
+const draft = ref('')
+const downloading = ref(false)
+const downloadError = ref('')
+const { pending, error, saved, submit } = useSubmission()
 
-      dialogVisible: false,
-      showAlert: false,
-    }
-  },
-  methods: {
-    addData() {
-      if (!this.isJsonString(this.inputValue)) {
-        this.showAlert = true
-        return
-      }
-      let jsonData = JSON.parse(this.inputValue)
-      this.showAlert = false
-      addResourcesApi(jsonData)
-        .then(() => {
-          this.dialogVisible = true
-        })
-        .catch((error) =>
-          this.$message.error(error.response?.data?.error || 'Create failed.')
-        )
-    },
-    isJsonString(str) {
-      try {
-        JSON.parse(str)
-        return true
-      } catch (error) {
-        return false
-      }
-    },
-    downloadExampleFile() {
-      downloadExampleApi().then((res) => {
-        const url = window.URL.createObjectURL(new Blob([res.data]))
-        const link = document.createElement('a')
-        link.href = url
-        link.setAttribute('download', 'example.xlsx')
-        document.body.appendChild(link)
-        link.click()
-      })
-    },
-    goToHome() {
-      this.$router.push({ name: 'home' })
-    },
-  },
+function save() {
+  if (pending.value || saved.value) return
+  let input: unknown
+  try {
+    input = JSON.parse(draft.value)
+  } catch {
+    error.value = 'Enter valid JSON.'
+    return
+  }
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    !('key' in input) ||
+    typeof input.key !== 'string' ||
+    !('value' in input) ||
+    !(
+      typeof input.value === 'string' ||
+      (typeof input.value === 'number' && Number.isFinite(input.value))
+    )
+  ) {
+    error.value = 'Enter a key and a string or finite number value.'
+    return
+  }
+  const data = { key: input.key, value: input.value }
+  return submit(() => createResource(data), 'Create failed.')
+}
+
+async function download() {
+  downloading.value = true
+  downloadError.value = ''
+  try {
+    await downloadExample()
+  } catch (issue) {
+    downloadError.value = requestError(issue, 'Could not download the example.')
+  } finally {
+    downloading.value = false
+  }
 }
 </script>
 
 <template>
-  <main class="create-container p-10">
-    <div class="flex justify-between">
-      <h2 class="mb-1">Create resource</h2>
-      <el-button @click="downloadExampleFile" type="primary" size="small"
+  <main class="mx-auto max-w-screen-md p-6">
+    <div class="mb-4 flex flex-wrap justify-between gap-3">
+      <h1 class="text-xl font-semibold">Create resource</h1>
+      <el-button :loading="downloading" @click="download"
         >Download XLSX example</el-button
       >
     </div>
-    <p class="my-3">
-      Enter a key and value. Example
-      <code>{"key":"messages.greeting","value":"Hello"}</code>
+    <p v-if="downloadError" role="alert">{{ downloadError }}</p>
+    <p class="mb-3">
+      Example <code>{"key":"messages.greeting","value":"Hello"}</code>
     </p>
-    <el-alert v-if="showAlert" title="Enter valid JSON." type="error">
-    </el-alert>
-    <div class="input-container flex flex-col my-3">
+    <ResourceForm :pending="pending" :error="error" @save="save">
       <el-input
-        class="input-value"
-        v-model="inputValue"
+        v-model="draft"
+        aria-label="Resource JSON"
         type="textarea"
-        :rows="5"
+        :rows="6"
       />
-    </div>
-    <div class="text-right">
-      <el-button type="primary" @click="addData">Save</el-button>
-    </div>
-    <el-dialog class="text-center" :visible.sync="dialogVisible" width="30%">
-      <span>Saved successfully</span>
-      <span slot="footer" class="dialog-footer">
-        <el-button type="primary" @click="goToHome()">Confirm</el-button>
-      </span>
+    </ResourceForm>
+    <el-dialog
+      v-model="saved"
+      title="Saved successfully"
+      :show-close="false"
+      :close-on-click-modal="false"
+      :close-on-press-escape="false"
+    >
+      <template #footer
+        ><el-button type="primary" @click="router.push('/')"
+          >Confirm</el-button
+        ></template
+      >
     </el-dialog>
   </main>
 </template>

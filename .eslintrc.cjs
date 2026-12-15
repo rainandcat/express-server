@@ -5,10 +5,22 @@ module.exports = {
   extends: ['eslint:recommended'],
   overrides: [
     {
-      files: ['apps/web/**/*.{js,vue}'],
+      files: ['apps/web/**/*.{js,ts,vue}', 'packages/**/*.ts'],
       env: { browser: true },
-      parserOptions: { sourceType: 'module' },
-      extends: ['plugin:vue/essential'],
+      parserOptions: {
+        sourceType: 'module',
+        parser: '@typescript-eslint/parser',
+      },
+      extends: ['plugin:vue/vue3-essential'],
+    },
+    {
+      files: ['apps/web/**/*.{ts,vue}', 'packages/**/*.ts'],
+      rules: {
+        'no-undef': 'off',
+        'no-unused-vars': 'off',
+        '@typescript-eslint/no-unused-vars': 'error',
+      },
     },
   ],
+  plugins: ['@typescript-eslint'],
 }

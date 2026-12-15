@@ -125,21 +125,29 @@
 
 **SPEC**　R01。維持原列表、新增與編輯入口，遷移畫面和狀態管理，使用者不需改變既有 CRUD 流程。
 
-**PLAN**　前置 Phase 00 通過驗收且已提交，SHA 待填。狀態 TODO。
+**PLAN**　前置 Phase 00 `4daf35f0fa1f4a4d9f0188cb4d68549e51c7e1ce` 已驗收並提交。狀態驗收通過，待提交。
 
-- [ ] P01-I01　將 Vue 2、Vue Router 3、Element UI 遷移到 Vue 3、Router 4、Element Plus，採用 Composition API 與 TypeScript。
-- [ ] P01-V01　型別檢查與 production build 通過。首頁、建立頁、編輯頁可直接進入及重新整理，缺少 key 時顯示可恢復提示。
-- [ ] P01-I02　導入 Pinia、共用 API Client、型別、Composables 與表單元件。
-- [ ] P01-V02　元件測試覆蓋字串、數字 0、篩選與刪除後重抓清單。編輯數字後 GET 仍為數字。
-- [ ] P01-I03　補上 Loading、Error、Empty、重試及重複送出防護。
-- [ ] P01-V03　模擬延遲、空集合、409 及服務中斷，確認狀態切換與草稿保留。以真實 API 重跑 Phase 00 CRUD E2E。
+- [x] P01-I01　將 Vue 2、Vue Router 3、Element UI 遷移到 Vue 3、Router 4、Element Plus，採用 Composition API 與 TypeScript。
+- [x] P01-V01　型別檢查與 production build 通過。首頁、建立頁、編輯頁可直接進入及重新整理，缺少 key 時顯示可恢復提示。
+- [x] P01-I02　導入 Pinia、共用 API Client、型別、Composables 與表單元件。
+- [x] P01-V02　元件測試覆蓋字串、數字 0、篩選與刪除後重抓清單。編輯數字後 GET 仍為數字。
+- [x] P01-I03　補上 Loading、Error、Empty、重試及重複送出防護。
+- [x] P01-V03　模擬延遲、空集合、409 及服務中斷，確認狀態切換與草稿保留。以真實 API 重跑 Phase 00 CRUD E2E。
 
 **結案 Checklist**
 
-- [ ] P01-C1　上述功能與驗證全數完成，真實入口整合及完整回歸通過，證據已填。
-- [ ] P01-C2　審閱差異、範圍與相容性，更新面試筆記及交接欄，無未解阻礙。
+- [x] P01-C1　上述功能與驗證全數完成，真實入口整合及完整回歸通過，證據已填。
+- [x] P01-C2　審閱差異、範圍與相容性，更新面試筆記及交接欄，無未解阻礙。
 
-**執行紀錄**　依第 5 節逐項填入。驗收結果待填，修復與阻礙待填，續作起點 P01-I01。
+**執行紀錄**　分支 `feature/phase-01-vue3`，Windows、Node.js 22.14.0、npm 10.9.2。
+
+| 任務 ID | 工作目錄及環境 | 指令或操作與輸入 | 預期 | 實際結果與證據 | 判定 |
+| --- | --- | --- | --- | --- | --- |
+| P01-V01 | 根目錄，Chromium | `npm run typecheck`、`npm run build`、深層路由重整與直接造訪 `/edit` | 路由可以重整並從缺少 key 的狀態恢復 | 型別檢查與建置通過，Playwright 核對首頁、建立、編輯和返回資源列表的連結。 | 通過 |
+| P01-V02 | 根目錄，Vitest 和 Chromium | 以字串與數字 0 篩選，刪除後重新載入，將 0 更新為 42 後呼叫 GET | 值與型別保留 | `HomeView.spec.ts` 驗證表格更新，`editor.spec.cjs` 驗證回傳值為 JSON 數字。 | 通過 |
+| P01-V03、整合及回歸 | 根目錄，Chromium | `npm run verify`，延遲、空集合、模擬中斷及真實重複鍵 409 | 能查看狀態、重試及保留草稿 | 4 個 HTTP、1 個前端元件測試、2 個 Playwright 測試和建置通過。完整 CRUD 搭配真實 Express。 | 通過 |
+
+首次 E2E 的 Vite 套件由工作區解析後可啟動。重整測試等待非同步路由完成後重跑通過。下一階段使用本階段實際提交作為前置 SHA。
 
 **驗收通過後必須提交**　`git commit -m "feat(phase-01): migrate the editor to Vue 3 and TypeScript"`。依第 3 節核對提交，成功後才可進入 Phase 02。
 

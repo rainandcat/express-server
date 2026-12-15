@@ -9,3 +9,9 @@
 **前端測試和瀏覽器測試各能找出什麼問題？** 前端單元測試鎖定數值 0 的篩選和刪除後更新清單。瀏覽器測試使用 Vite 代理、Express 與獨立 JSON，驗證新增、搜尋、編輯、重整、刪除及 XLSX 下載。HTTP 測試另外涵蓋並行寫入與檔案替換失敗。可查看 [前端測試](apps/web/src/components/__tests__/HomeView.spec.js)、[HTTP 測試](apps/api/api.check.cjs) 和 [瀏覽器測試](tests/editor.spec.cjs)。
 
 **如何確認型別與格式檢查可以在遷移前就開始？** 現有 JavaScript 和 Vue SFC 以 `checkJs` 在原框架上檢查，ESLint 和 Prettier 的驗證指令只讀取原始碼。Phase 01 可在同一驗證入口接上 Vue 3 與 TypeScript。
+
+## Phase 01 · Vue 3 遷移
+
+**哪些狀態適合放到 Pinia？** 清單資料和載入結果由 [Pinia store](apps/web/src/resource/store.ts) 管理。表單草稿與確認狀態留在各頁面，避免切頁時誤用另一筆草稿。以 [共用型別](packages/contracts/index.ts) 表達字串與數字，保留數字 0 的搜尋與更新語意。
+
+**如何證明轉換保留既有操作？** 保留既有路由和 HTTP 形狀，以 [Playwright](tests/editor.spec.cjs) 執行首頁、新增、下載、搜尋、編輯、重整、刪除。用延遲回應、空回應、連線失敗和實際 409 驗證回復流程。

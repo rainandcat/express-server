@@ -1,130 +1,119 @@
-<script>
-import { getResourcesApi, deleteResourcesApi } from '@/resource'
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { requestError } from '@/resource'
+import { useResources } from '@/resource/store'
 
-export default {
-  data() {
-    return {
-      searchKey: '',
-      searchValue: '',
-      tableData: [],
-      dialogVisible: false,
-      deleteKey: null,
-    }
+const router = useRouter()
+const store = useResources()
+const keyFilter = ref('')
+const valueFilter = ref('')
+const deleteKey = ref<string>()
+const deleting = ref(false)
+const deleteError = ref('')
+
+const rows = computed(() =>
+  store.rows.filter(
+    ({ key, value }) =>
+      key.toLowerCase().includes(keyFilter.value.toLowerCase()) &&
+      String(value).includes(valueFilter.value)
+  )
+)
+const deleteOpen = computed({
+  get: () => deleteKey.value !== undefined,
+  set: (open) => {
+    if (!open && !deleting.value) deleteKey.value = undefined
   },
-  mounted() {
-    this.getResources()
-  },
-  computed: {
-    filterData() {
-      if (!this.searchKey && !this.searchValue) return this.tableData
-      return this.tableData.filter((data) => {
-        let isMatchKey = true
-        let isMatchValue = true
-        if (this.searchKey)
-          isMatchKey = data.key
-            .toLowerCase()
-            .includes(this.searchKey.toLowerCase())
-        if (this.searchValue)
-          isMatchValue = data.value.toString().includes(this.searchValue)
-        return isMatchKey && isMatchValue
-      })
-    },
-  },
-  methods: {
-    getResources() {
-      getResourcesApi()
-        .then((res) => {
-          this.tableData = res.data
-        })
-        .catch(() => {
-          this.$message.error('Could not load resources.')
-        })
-    },
-    showDeleteDialog(key) {
-      this.dialogVisible = true
-      this.deleteKey = key
-    },
-    async deleteData() {
-      try {
-        await deleteResourcesApi(this.deleteKey)
-        this.dialogVisible = false
-        this.getResources()
-      } catch (error) {
-        this.$message.error(error.response?.data?.error || 'Delete failed.')
-      }
-    },
-    goToEdit(row) {
-      this.$router.push({ name: 'edit', query: { key: row.key } })
-    },
-  },
+})
+
+onMounted(store.load)
+
+function confirmDelete(key: string) {
+  deleteError.value = ''
+  deleteKey.value = key
+}
+
+async function remove() {
+  if (deleteKey.value === undefined || deleting.value) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await store.remove(deleteKey.value)
+    deleteKey.value = undefined
+  } catch (issue) {
+    deleteError.value = requestError(issue, 'Delete failed.')
+  } finally {
+    deleting.value = false
+  }
 }
 </script>
 
 <template>
-  <main class="table-container px-10">
-    <h1 class="text-xl font-semibold mb-3">
-      Configuration · {{ filterData.length }} keys
+  <main class="mx-auto max-w-screen-xl p-6">
+    <h1 class="mb-4 text-xl font-semibold">
+      Configuration · {{ rows.length }} keys
     </h1>
-    <div class="search-container flex justify-end mb-2">
+    <div class="mb-4 flex flex-wrap gap-3">
       <el-input
-        class="input-value"
-        v-model="searchKey"
-        size="mini"
+        v-model="keyFilter"
+        aria-label="Filter by key"
         placeholder="Please enter key"
+        class="!w-auto"
       />
       <el-input
-        class="input-value"
-        v-model="searchValue"
-        size="mini"
+        v-model="valueFilter"
+        aria-label="Filter by value"
         placeholder="Please enter value"
+        class="!w-auto"
       />
     </div>
-    <el-table :data="filterData" height="calc(100vh - 190px)">
-      <el-table-column prop="key" label="Key"> </el-table-column>
-      <el-table-column prop="value" label="Value"> </el-table-column>
-      <el-table-column fixed="right" label="Operations" width="120">
-        <template slot-scope="scope">
-          <el-button @click="goToEdit(scope.row)" type="text" size="small"
-            >Edit</el-button
-          >
-          <el-button
-            @click="showDeleteDialog(scope.row.key)"
-            type="text"
-            size="small"
-            >Delete</el-button
-          >
-        </template>
-      </el-table-column>
-    </el-table>
-    <el-dialog :visible.sync="dialogVisible" width="30%">
-      <span>Delete {{ deleteKey }}?</span>
-      <span slot="footer" class="dialog-footer">
-        <el-button @click="dialogVisible = false">Cancel</el-button>
-        <el-button type="primary" @click="deleteData()">Confirm</el-button>
-      </span>
+    <p v-if="store.loading" role="status">Loading resources…</p>
+    <div v-else-if="store.error" role="alert">
+      <p>{{ store.error }}</p>
+      <el-button @click="store.load">Retry</el-button>
+    </div>
+    <p v-else-if="!rows.length" role="status">No resources found.</p>
+    <table v-else class="w-full table-auto bg-white text-left">
+      <thead class="bg-tableColor text-white">
+        <tr>
+          <th scope="col" class="p-3">Key</th>
+          <th scope="col" class="p-3">Value</th>
+          <th scope="col" class="p-3">Operations</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in rows" :key="row.key" class="border-b">
+          <td class="break-all p-3">{{ row.key }}</td>
+          <td class="break-all p-3">{{ row.value }}</td>
+          <td class="whitespace-nowrap p-3">
+            <el-button
+              link
+              type="primary"
+              @click="router.push({ name: 'edit', query: { key: row.key } })"
+              >Edit</el-button
+            >
+            <el-button link type="danger" @click="confirmDelete(row.key)"
+              >Delete</el-button
+            >
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <el-dialog
+      v-model="deleteOpen"
+      :title="'Delete ' + deleteKey + '?'"
+      :close-on-click-modal="!deleting"
+      :close-on-press-escape="!deleting"
+    >
+      <p v-if="deleteError" role="alert">{{ deleteError }}</p>
+      <template #footer>
+        <el-button :disabled="deleting" @click="deleteOpen = false"
+          >Cancel</el-button
+        >
+        <el-button type="danger" :loading="deleting" @click="remove"
+          >Confirm</el-button
+        >
+      </template>
     </el-dialog>
   </main>
 </template>
-
-<style lang="scss" scoped>
-.table-container {
-  .search-container {
-    .input-value {
-      @apply w-1/5 mr-4;
-    }
-  }
-}
-.el-table {
-  @apply w-full;
-  ::v-deep thead {
-    tr {
-      th {
-        @apply bg-tableColor text-white;
-      }
-    }
-  }
-  ::v-deep .el-table__fixed-right-patch {
-    @apply bg-tableColor;
-  }
-}
-</style>

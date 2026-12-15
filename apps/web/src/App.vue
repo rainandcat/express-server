@@ -1,34 +1,9 @@
-<script setup>
+<script setup lang="ts">
 import Layout from './components/Layout.vue'
 </script>
 
 <template>
-  <div id="app">
-    <el-container
-      class="container bg-backgroundColor h-screen max-w-none overflow-auto"
-    >
-      <el-aside class="bg-secondary" width="200px">
-        <el-menu router class="text-white" text-color="#fff">
-          <el-menu-item index="/">
-            <i class="el-icon-menu"></i>
-            <span>Resources</span>
-          </el-menu-item>
-        </el-menu>
-      </el-aside>
-      <Layout />
-    </el-container>
+  <div class="min-h-screen bg-backgroundColor">
+    <Layout />
   </div>
 </template>
-
-<style lang="scss" scoped>
-.el-menu {
-  @apply bg-menuColor border-menuColor;
-  .el-menu-item {
-    &:focus,
-    &:hover,
-    &.is-active {
-      @apply bg-menuColor;
-    }
-  }
-}
-</style>
