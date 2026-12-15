@@ -6,3 +6,10 @@ export interface Resource {
 export interface ApiError {
   error: string
 }
+
+export type ProjectRole = 'Viewer' | 'Editor' | 'Admin'
+export interface SessionUser {
+  id: string
+  email: string
+  role: ProjectRole | null
+}

@@ -2,6 +2,8 @@
 
 瀏覽器透過 `/api` 呼叫下列路徑。Vite 代理會移除該前綴。機器可讀的契約見 [OpenAPI](openapi.yaml)。
 
+`POST /auth/login` 接收帳號與密碼，回傳短效 bearer token 並設定 refresh cookie。`POST /auth/refresh` 會輪替兩個 token，`POST /auth/logout` 撤銷工作階段，`GET /auth/me` 回傳身分與角色。Viewer 可讀設定，Editor 與 Admin 可寫入及下載範例，只有 Admin 可讀寫 `/members`。未驗證時回傳 401，角色不符時回傳 403。
+
 | 方法 | 路徑 | 成功結果 |
 | --- | --- | --- |
 | GET | `/resources` | 200，回傳展開後的 `{ key, value }` 陣列 |

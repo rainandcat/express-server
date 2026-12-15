@@ -4,6 +4,7 @@ const path = require('node:path')
 const { createRequire } = require('node:module')
 const { expect, test } = require('@playwright/test')
 const { createApp } = require('../apps/api/dist/app')
+const { ensureUser } = require('../apps/api/dist/auth')
 const {
   createRepository,
   seedDatabase,
@@ -16,6 +17,15 @@ let api
 let web
 let baseURL
 let client
+const password = 'config-test-password'
+
+async function login(page, role) {
+  await page.goto(baseURL)
+  await page.getByLabel('Email').fill(role.toLowerCase() + '@example.test')
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+}
 
 // Playwright requires a destructured fixture argument, even when unused.
 // eslint-disable-next-line no-empty-pattern
@@ -23,9 +33,21 @@ test.beforeAll(async ({}) => {
   if (!process.env.TEST_DATABASE_URL) throw new Error('Use npm run test:e2e.')
   client = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL })
   await seedDatabase(client)
+  for (const role of ['Viewer', 'Editor', 'Admin']) {
+    const user = await ensureUser(
+      client,
+      role.toLowerCase() + '@example.test',
+      password
+    )
+    await client.membership.upsert({
+      where: { projectId_userId: { projectId: 'default', userId: user.id } },
+      create: { projectId: 'default', userId: user.id, role },
+      update: { role },
+    })
+  }
   const repository = createRepository(client)
   await repository.change(() => ({ messages: { example: 'Hello' } }))
-  api = createApp(repository).listen(0, '127.0.0.1')
+  api = createApp(repository, client).listen(0, '127.0.0.1')
   await once(api, 'listening')
 
   const webRoot = path.resolve(__dirname, '../apps/web')
@@ -65,7 +87,7 @@ test('downloads the example and persists a create, edit and delete through the e
   const row = page.getByRole('row').filter({ hasText: key })
   const confirm = page.getByRole('button', { name: 'Confirm', exact: true })
 
-  await page.goto(baseURL)
+  await login(page, 'Editor')
   await expect(
     page.getByRole('cell', { name: 'messages.example', exact: true })
   ).toBeVisible()
@@ -98,24 +120,28 @@ test('downloads the example and persists a create, edit and delete through the e
   await expect(page.getByText('Saved successfully')).toBeVisible()
   await confirm.click()
   await expect(page).toHaveURL(baseURL)
+  const edited = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/resources') && response.status() === 200
+  )
   await page.reload()
   await search.fill(key)
   await expect(row.getByRole('cell', { name: '42', exact: true })).toBeVisible()
-  const edited = await page.request.get(new URL('/api/resources', baseURL).href)
-  expect(await edited.json()).toContainEqual({ key, value: 42 })
+  expect(await (await edited).json()).toContainEqual({ key, value: 42 })
 
   await row.getByRole('button', { name: 'Delete' }).click()
   await confirm.click()
   await expect(row).toHaveCount(0)
+  const response = page.waitForResponse(
+    (result) =>
+      result.url().endsWith('/api/resources') && result.status() === 200
+  )
   await page.reload()
   await expect(
     page.getByRole('cell', { name: 'messages.example', exact: true })
   ).toBeVisible()
   await expect(row).toHaveCount(0)
-  const response = await page.request.get(
-    new URL('/api/resources', baseURL).href
-  )
-  expect(await response.json()).toEqual([
+  expect(await (await response).json()).toEqual([
     { key: 'messages.example', value: 'Hello' },
   ])
 })
@@ -123,6 +149,7 @@ test('downloads the example and persists a create, edit and delete through the e
 test('handles delayed, empty and unavailable responses, and keeps a conflicting draft', async ({
   page,
 }) => {
+  await login(page, 'Editor')
   const endpoint = '**/api/resources'
   let respond
   const delayed = new Promise((resolve) => {
@@ -166,4 +193,45 @@ test('handles delayed, empty and unavailable responses, and keeps a conflicting 
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('alert')).toContainText('Key already exists')
   await expect(textbox).toHaveValue(draft)
+})
+
+test('viewer and editor routes are guarded and an admin can manage members and sign out', async ({
+  page,
+}) => {
+  await login(page, 'Viewer')
+  await expect(page.getByRole('link', { name: 'Create resource' })).toHaveCount(
+    0
+  )
+  await page.goto(new URL('/edit?key=messages.example', baseURL).href)
+  await expect(page.getByRole('alert')).toContainText('permission')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+
+  await login(page, 'Editor')
+  await page.goto(new URL('/members', baseURL).href)
+  await expect(page.getByRole('alert')).toContainText('permission')
+  await page.getByRole('link', { name: 'Create resource' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Create resource' })
+  ).toBeVisible()
+  await client.session.updateMany({
+    where: { user: { email: 'editor@example.test' } },
+    data: { accessUntil: new Date(0), refreshUntil: new Date(0) },
+  })
+  await page.getByRole('link', { name: 'Resources', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('session expired')
+
+  await login(page, 'Admin')
+  await page.getByRole('link', { name: 'Members' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Project members' })
+  ).toBeVisible()
+  await page.getByLabel('Member email').fill('new-viewer@example.test')
+  await page.getByLabel('New account password').fill(password)
+  await page.getByRole('button', { name: 'Save member' }).click()
+  await expect(
+    page.getByRole('row').filter({ hasText: 'new-viewer@example.test' })
+  ).toContainText('Viewer')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })

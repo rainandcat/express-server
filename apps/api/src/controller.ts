@@ -2,18 +2,22 @@ import path from 'node:path'
 import { Router, type RequestHandler } from 'express'
 import type { UpdateMethod } from './legacyData'
 import type { createResourceService } from './service'
+import type { createAuth } from './auth'
 
 export function createRoutes(
-  service: ReturnType<typeof createResourceService>
+  service: ReturnType<typeof createResourceService>,
+  auth: ReturnType<typeof createAuth>
 ) {
   const router = Router()
+  const readers = auth.authorize('Viewer', 'Editor', 'Admin')
+  const writers = auth.authorize('Editor', 'Admin')
   router.get('/', (_req, res) => {
     res.send('JSON Config Manager API')
   })
-  router.get('/download/example', (_req, res) => {
+  router.get('/download/example', writers, (_req, res) => {
     res.download(path.resolve(__dirname, '../file/example.xlsx'))
   })
-  router.get('/resources', async (_req, res, next) => {
+  router.get('/resources', readers, async (_req, res, next) => {
     try {
       res.json(await service.list())
     } catch (error) {
@@ -33,8 +37,8 @@ export function createRoutes(
         next(error)
       }
     }
-  router.post('/resources', change('POST'))
-  router.put('/resources/:key', change('PUT'))
-  router.delete('/resources/:key', change('DELETE'))
+  router.post('/resources', writers, change('POST'))
+  router.put('/resources/:key', writers, change('PUT'))
+  router.delete('/resources/:key', writers, change('DELETE'))
   return router
 }

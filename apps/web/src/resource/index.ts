@@ -1,11 +1,11 @@
-import axios, { isAxiosError } from 'axios'
+import { isAxiosError } from 'axios'
+import { api } from '@/auth'
 import type {
   ApiError,
   Resource,
   ResourceValue,
 } from '@config-manager/contracts'
 
-const api = axios.create({ baseURL: '/api', timeout: 10000 })
 const resourcePath = (key: string) => '/resources/' + encodeURIComponent(key)
 
 export const getResources = async () =>

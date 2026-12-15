@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuth } from '@/auth'
 import { requestError } from '@/resource'
 import { useResources } from '@/resource/store'
 
 const router = useRouter()
+const route = useRoute()
+const auth = useAuth()
+const canEdit = computed(
+  () => auth.user?.role === 'Editor' || auth.user?.role === 'Admin'
+)
 const store = useResources()
 const keyFilter = ref('')
 const valueFilter = ref('')
@@ -50,6 +56,9 @@ async function remove() {
 
 <template>
   <main class="mx-auto max-w-screen-xl p-6">
+    <p v-if="route.query.denied === '1'" role="alert">
+      You do not have permission to open that page.
+    </p>
     <h1 class="mb-4 text-xl font-semibold">
       Configuration · {{ rows.length }} keys
     </h1>
@@ -78,14 +87,14 @@ async function remove() {
         <tr>
           <th scope="col" class="p-3">Key</th>
           <th scope="col" class="p-3">Value</th>
-          <th scope="col" class="p-3">Operations</th>
+          <th v-if="canEdit" scope="col" class="p-3">Operations</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="row.key" class="border-b">
           <td class="break-all p-3">{{ row.key }}</td>
           <td class="break-all p-3">{{ row.value }}</td>
-          <td class="whitespace-nowrap p-3">
+          <td v-if="canEdit" class="whitespace-nowrap p-3">
             <el-button
               link
               type="primary"

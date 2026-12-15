@@ -4,6 +4,7 @@ import { PrismaClient } from '@prisma/client'
 import { createRepository, seedDatabase } from './repository'
 import { flatten, validateDocument } from './legacyData'
 import { ResourceError } from './resourceError'
+import { ensureUser } from './auth'
 
 export async function importJsonFile(client: PrismaClient, filename: string) {
   const bytes = await readFile(filename)
@@ -37,8 +38,25 @@ async function run() {
   const [command, filename] = process.argv.slice(2)
   const client = new PrismaClient()
   try {
-    if (command === 'seed') await seedDatabase(client)
-    else if (command === 'import' && filename)
+    if (command === 'seed') {
+      await seedDatabase(client)
+      const email = process.env.INITIAL_ADMIN_EMAIL
+      const password = process.env.INITIAL_ADMIN_PASSWORD
+      if (email && password) {
+        const user = await ensureUser(client, email, password)
+        await client.membership.upsert({
+          where: {
+            projectId_userId: { projectId: 'default', userId: user.id },
+          },
+          create: { projectId: 'default', userId: user.id, role: 'Admin' },
+          update: {},
+        })
+      } else if (email || password) {
+        throw new Error(
+          'Set both INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD.'
+        )
+      }
+    } else if (command === 'import' && filename)
       console.log(
         (await importJsonFile(client, filename))
           ? 'Imported JSON.'

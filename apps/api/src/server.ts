@@ -7,7 +7,7 @@ if (!Number.isInteger(port) || port < 0 || port > 65535)
   throw new Error('Invalid port.')
 
 const client = new PrismaClient()
-const server = createApp(createRepository(client)).listen(port, () => {
+const server = createApp(createRepository(client), client).listen(port, () => {
   console.log('API running on port ' + port)
 })
 

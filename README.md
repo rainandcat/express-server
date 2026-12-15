@@ -18,6 +18,8 @@ npm run db:tool -- compare mockData/DB.json
 
 資料庫啟動後再套用 migration。開兩個終端機分別執行 `npm run server` 和 `npm run dev`，開啟 http://localhost:8666 。Vite 會把 `/api` 請求轉給 3030 埠的 Express。
 
+用 `apps/api/.env` 的 `INITIAL_ADMIN_EMAIL` 與 `INITIAL_ADMIN_PASSWORD` 登入。這組值供本機 seed 使用。Admin 可在 Members 新增本機帳號並指定 Viewer、Editor 或 Admin。使用 HTTPS 的環境可設定 `COOKIE_SECURE=true`。
+
 ## 三分鐘展示
 
 1. 在首頁搜尋 `menu.page`，觀察陣列如何展開成可編輯的路徑。
@@ -42,7 +44,7 @@ npm run db:tool -- compare mockData/DB.json
 - 控制器負責 HTTP，service 使用舊資料的路徑規則，repository 以 Prisma 和 PostgreSQL 讀寫。
 - 每個環境的舊設定存為一份 JSONB。交易先鎖定該環境的資料列，再讀取及修改，保留陣列順序與既有路徑語意，並避免多個 API 程序各自覆蓋。
 - 匯入在空白環境一次寫入資料與輸入檔雜湊。重跑相同檔案會略過。損壞或不符規格的輸入會在寫入前中止，修正輸入後即可重試。比對若失敗，保留原檔，並在新建的本機資料庫重新演練。
-- 目前沒有登入、權限管理或異動紀錄，僅供本機示範。
+- 認證在 Express 讀取最新專案角色，每次寫入均檢查權限。存取權杖留在前端記憶體，刷新權杖透過 HttpOnly cookie 傳送。
 
 ## 驗證
 
