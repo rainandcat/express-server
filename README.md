@@ -11,7 +11,7 @@
 1. 在首頁搜尋 `menu.page`，觀察陣列如何展開成可編輯的路徑。
 2. 點選 **Create resource**，貼上 `{"key":"messages.greeting","value":"Hello Taipei"}` 並儲存。再次新增相同資料，展示 409 錯誤與原值保留。
 3. 回到 **Resources**，搜尋 `greeting`，點選 **Edit**。重新整理頁面後修改文案並儲存。搜尋新文案，刪除這筆示範資料，再清空搜尋確認結果。
-4. 執行 `npm test` 展示並行請求與寫入失敗測試。測試使用獨立暫存目錄，手動示範則會修改 `server/mockData/DB.json`。
+4. 執行 `npm test` 展示並行請求與寫入失敗測試。測試使用獨立暫存資料。手動示範預設會修改 `apps/api/mockData/DB.json`，也可複製該檔並在 `apps/api/.env` 設定 `CONFIG_DATA_FILE` 指向副本。
 
 ## API
 
@@ -34,4 +34,4 @@
 
 ## 驗證
 
-`npm test` 依序執行 Node.js HTTP 整合測試和 Vitest 前端邏輯測試。使用 `npm run build` 產出前端靜態檔案。正式部署時需另行設定 API 反向代理與 Vue Router 的 history fallback。
+`npm test` 依序執行 Node.js HTTP 整合測試和 Vitest 前端邏輯測試。首次執行完整驗證前，先用 `npx playwright install chromium` 安裝 Playwright 的瀏覽器，再執行 `npm run verify`。前端建置產物位於 `apps/web/dist/`。正式部署時需另行設定 API 反向代理與 Vue Router 的 history fallback。

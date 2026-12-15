@@ -1,11 +1,14 @@
-/* eslint-env node */
-require("@rushstack/eslint-patch/modern-module-resolution");
-
 module.exports = {
-  "root": true,
-  "extends": [
-    "plugin:vue/essential",
-    "eslint:recommended",
-    "@vue/eslint-config-prettier"
-  ]
+  root: true,
+  env: { es2022: true, node: true },
+  parserOptions: { ecmaVersion: 'latest' },
+  extends: ['eslint:recommended'],
+  overrides: [
+    {
+      files: ['apps/web/**/*.{js,vue}'],
+      env: { browser: true },
+      parserOptions: { sourceType: 'module' },
+      extends: ['plugin:vue/essential'],
+    },
+  ],
 }

@@ -1,0 +1,11 @@
+# 面試筆記
+
+## Phase 00 · 工程基礎與驗證
+
+**如何搬移目錄並確認功能相容？** 前後端各自成為 npm workspace，根目錄保留開發、建置和測試指令。先以舊目錄跑過四項 HTTP 整合測試與兩項前端測試，再用相同測試核對搬移結果。瀏覽器仍從 `/api` 存取 Express。可查看 [工作區指令](package.json)、[Vite 設定](apps/web/vite.config.js) 和 [設定 API 契約](packages/contracts/README.md)。
+
+**為什麼選擇 npm workspaces？** 也可以讓兩端使用各自的安裝目錄與 lockfile。共用 lockfile 讓根目錄一次安裝即可啟動兩端，並集中驗證流程。代價是需確認每個 workspace 宣告自己的直接依賴，也要檢查根指令會將參數傳給內層指令。
+
+**前端測試和瀏覽器測試各能找出什麼問題？** 前端單元測試鎖定數值 0 的篩選和刪除後更新清單。瀏覽器測試使用 Vite 代理、Express 與獨立 JSON，驗證新增、搜尋、編輯、重整、刪除及 XLSX 下載。HTTP 測試另外涵蓋並行寫入與檔案替換失敗。可查看 [前端測試](apps/web/src/components/__tests__/HomeView.spec.js)、[HTTP 測試](apps/api/api.check.cjs) 和 [瀏覽器測試](tests/editor.spec.cjs)。
+
+**如何確認型別與格式檢查可以在遷移前就開始？** 現有 JavaScript 和 Vue SFC 以 `checkJs` 在原框架上檢查，ESLint 和 Prettier 的驗證指令只讀取原始碼。Phase 01 可在同一驗證入口接上 Vue 3 與 TypeScript。
