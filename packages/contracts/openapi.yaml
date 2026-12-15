@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Configuration Manager API
-  version: 0.5.0
+  version: 0.6.0
 servers:
   - url: /api
 security:
@@ -468,7 +468,7 @@ paths:
       parameters:
         - name: action
           in: query
-          schema: &a18
+          schema: &a20
             enum:
               - Initial
               - Create
@@ -490,7 +490,7 @@ paths:
           schema: *a11
         - name: page
           in: query
-          schema: &a19
+          schema: &a21
             type: integer
             minimum: 1
       responses:
@@ -506,6 +506,51 @@ paths:
         "404": *a7
         "409": *a7
         "500": *a7
+  /projects/{projectId}/environments/{environmentId}/summary:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getEnvironmentSummary
+      responses:
+        "200":
+          description: Active settings grouped by type
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - total
+                  - counts
+                properties:
+                  total: &a12
+                    type: integer
+                    minimum: 0
+                  counts:
+                    type: object
+                    required:
+                      - String
+                      - Number
+                      - Boolean
+                      - JSON
+                    properties:
+                      String: *a12
+                      Number: *a12
+                      Boolean: *a12
+                      JSON: *a12
+        "401": &a13
+          $ref: "#/components/responses/Error"
+        "403": *a13
+        "404": *a13
+        "500": *a13
 components:
   securitySchemes:
     bearerAuth:
@@ -544,9 +589,9 @@ components:
     Project:
       type: object
       properties:
-        id: &a12
+        id: &a14
           type: string
-        name: *a12
+        name: *a14
         role:
           enum:
             - Viewer
@@ -559,24 +604,24 @@ components:
     Environment:
       type: object
       properties:
-        id: *a12
-        name: *a12
+        id: *a14
+        name: *a14
       required:
         - id
         - name
     SettingInput:
       type: object
       properties:
-        key: &a13
+        key: &a15
           type: string
           maxLength: 256
-        type: &a14
+        type: &a16
           enum:
             - String
             - Number
             - Boolean
             - JSON
-        value: &a15
+        value: &a17
           description: JSON value matching the declared setting type.
       required:
         - key
@@ -585,10 +630,10 @@ components:
     Setting:
       type: object
       properties:
-        key: *a13
-        type: *a14
-        value: *a15
-        version: &a16
+        key: *a15
+        type: *a16
+        value: *a17
+        version: &a18
           type: integer
           minimum: 1
       required:
@@ -599,9 +644,9 @@ components:
     SettingUpdate:
       type: object
       properties:
-        type: *a14
-        value: *a15
-        version: *a16
+        type: *a16
+        value: *a17
+        version: *a18
       required:
         - type
         - value
@@ -609,7 +654,7 @@ components:
     Version:
       type: object
       properties:
-        version: *a16
+        version: *a18
       required:
         - version
     SettingPage:
@@ -619,10 +664,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Setting"
-        total: &a17
+        total: &a19
           type: integer
-        page: *a17
-        size: *a17
+        page: *a19
+        size: *a19
       required:
         - rows
         - total
@@ -638,10 +683,10 @@ components:
           items:
             type: object
             properties:
-              key: *a13
-              type: *a14
-              value: *a15
-              version: *a16
+              key: *a15
+              type: *a16
+              value: *a17
+              version: *a18
             required:
               - key
               - type
@@ -652,14 +697,14 @@ components:
     BatchResult:
       type: object
       properties:
-        count: *a17
+        count: *a19
         errors:
           type: array
           items:
             type: object
             properties:
-              row: *a17
-              message: *a12
+              row: *a19
+              message: *a14
             required:
               - row
               - message
@@ -676,8 +721,8 @@ components:
             - createdAt
             - deleted
           properties:
-            action: *a18
-            actor: &a20
+            action: *a20
+            actor: &a22
               type:
                 - string
                 - "null"
@@ -698,9 +743,9 @@ components:
           type: string
         key:
           type: string
-        version: *a19
-        action: *a18
-        actor: *a20
+        version: *a21
+        action: *a20
+        actor: *a22
         createdAt: *a11
     AuditPage:
       type: object
@@ -716,16 +761,16 @@ components:
             $ref: "#/components/schemas/AuditEvent"
         total:
           type: integer
-        page: *a19
-        size: *a19
+        page: *a21
+        size: *a21
     RestoreSettings:
       type: object
       required:
         - version
         - targetVersion
       properties:
-        version: *a19
-        targetVersion: *a19
+        version: *a21
+        targetVersion: *a21
   responses:
     Session:
       description: Session access token and rotated HttpOnly refresh cookie

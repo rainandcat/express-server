@@ -1,3 +1,4 @@
+/* global document */
 const { once } = require('node:events')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -16,6 +17,103 @@ let web
 let baseURL
 let client
 const password = 'config-test-password'
+
+test('dashboard respects project roles and the admin screens fit both themes and support keyboard dialogs', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = []
+  for (const role of ['Viewer', 'Editor']) {
+    const context = await browser.newContext()
+    try {
+      const member = await context.newPage()
+      await login(member, role)
+      await member.getByRole('link', { name: 'Dashboard' }).click()
+      await expect(
+        member.getByRole('heading', { name: 'Dashboard' })
+      ).toBeVisible()
+      await expect(member.getByRole('link', { name: 'Audit' })).toHaveCount(0)
+      await expect(member.getByRole('link', { name: 'Members' })).toHaveCount(0)
+      expect(
+        await member.getByRole('link', { name: 'Create resource' }).count()
+      ).toBe(role === 'Editor' ? 1 : 0)
+    } finally {
+      await context.close()
+    }
+  }
+
+  await login(page, 'Admin')
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Audit' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Members' })).toBeVisible()
+  const expected = await client.setting.count({
+    where: { environmentId: 'default-development', deleted: false },
+  })
+  await expect(page.getByLabel('Total settings', { exact: true })).toHaveText(
+    String(expected)
+  )
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.locator('html')).not.toHaveClass('dark')
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth)
+    ).toBeLessThanOrEqual(width)
+    await page.screenshot({
+      path: testInfo.outputPath('dashboard-light-' + width + '.png'),
+    })
+    await page.getByRole('button', { name: 'Dark theme' }).click()
+    await expect(page.locator('html')).toHaveClass('dark')
+    await page.screenshot({
+      path: testInfo.outputPath('dashboard-dark-' + width + '.png'),
+    })
+    await page.getByRole('button', { name: 'Light theme' }).click()
+  }
+  await page.getByRole('button', { name: 'Dark theme' }).click()
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass('dark')
+  await page.getByRole('button', { name: 'Light theme' }).click()
+  await page.getByRole('link', { name: 'Resources', exact: true }).click()
+  const row = page.getByRole('row').filter({ hasText: 'messages.example' })
+  const deleteButton = row.getByRole('button', { name: 'Delete' })
+  await deleteButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(deleteButton).toBeFocused()
+
+  await row.getByRole('button', { name: 'Edit' }).click()
+  await page.getByLabel('Type').selectOption('JSON')
+  await page.getByLabel('Resource value').fill('{')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('alert')).toContainText('JSON')
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.screenshot({
+    path: testInfo.outputPath('editor-invalid-json-390.png'),
+  })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth)
+  ).toBeLessThanOrEqual(390)
+  await page
+    .getByLabel('Environment', { exact: true })
+    .selectOption({ label: 'Production' })
+  await expect(page.locator('.environment-token')).toHaveAttribute(
+    'data-production',
+    'true'
+  )
+  await expect(
+    page.getByRole('cell', { name: 'Production', exact: true })
+  ).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('production-settings-390.png'),
+  })
+  expect(errors).toEqual([])
+})
 
 test('admin compares historical values, previews restore and finds the audit event', async ({
   page,

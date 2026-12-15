@@ -75,7 +75,7 @@ async function download() {
       You do not have permission to open that page.
     </p>
     <h1 class="mb-4 text-xl font-semibold">
-      Configuration · {{ store.total }} keys
+      Configuration · {{ store.total }} {{ store.total === 1 ? 'key' : 'keys' }}
     </h1>
     <p v-if="!scope.environmentUrl" role="status">
       Select an environment to view settings.
@@ -107,9 +107,12 @@ async function download() {
       </div>
       <p v-else-if="!store.rows.length" role="status">No resources found.</p>
       <div v-else class="overflow-auto">
-        <table class="w-full table-auto bg-white text-left">
+        <table
+          role="table"
+          class="settings-table w-full table-auto bg-white text-left"
+        >
           <thead class="bg-tableColor text-white">
-            <tr>
+            <tr role="row">
               <th scope="col" class="p-3">Key</th>
               <th scope="col" class="p-3">Value</th>
               <th scope="col" class="p-3">Type</th>
@@ -118,14 +121,19 @@ async function download() {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in store.rows" :key="row.key" class="border-b">
-              <td class="break-all p-3">{{ row.key }}</td>
-              <td class="break-all p-3">
+            <tr
+              v-for="row in store.rows"
+              :key="row.key"
+              role="row"
+              class="border-b"
+            >
+              <td role="cell" class="break-all p-3">{{ row.key }}</td>
+              <td role="cell" class="break-all p-3">
                 {{ displayValue(row.value, row.type) }}
               </td>
-              <td class="p-3">{{ row.type }}</td>
-              <td class="p-3">{{ row.version }}</td>
-              <td class="whitespace-nowrap p-3">
+              <td role="cell" class="p-3">{{ row.type }}</td>
+              <td role="cell" class="p-3">{{ row.version }}</td>
+              <td role="cell" class="whitespace-nowrap p-3">
                 <el-button
                   v-if="scope.canWrite"
                   link

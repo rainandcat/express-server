@@ -20,5 +20,6 @@
 | GET | `/settings/:key/history` | 200，從最新版本開始回傳快照、操作者、時間及動作 |
 | POST | `/settings/:key/restore` | Admin 專用，接收 `{ version, targetVersion }`，成功後回傳新版本 |
 | GET | `/audit` | Admin 專用，依 action、actor、since、until 篩選稽核清單 |
+| GET | `/summary` | 200，回傳啟用設定總數及各型別的筆數 |
 
 型別為 String、Number、Boolean 或 JSON。舊 JSON 匯入保留展開後的點號與陣列索引。各設定依 key 獨立儲存及版控，刪除後其他鍵名保留。匯入時更新既有資料需要附上該列目前的 `version`。過期版本回傳 409。

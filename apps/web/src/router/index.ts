@@ -8,34 +8,48 @@ declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean
     roles?: ProjectRole[]
+    title?: string
   }
 }
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', name: 'home', component: HomeView },
+    {
+      path: '/',
+      name: 'home',
+      component: HomeView,
+      meta: { title: 'Resources' },
+    },
+    {
+      path: '/dashboard',
+      name: 'dashboard',
+      component: () => import('../views/DashboardView.vue'),
+      meta: { title: 'Dashboard' },
+    },
     {
       path: '/history',
       name: 'history',
+      meta: { title: 'History' },
       component: () => import('../views/HistoryView.vue'),
     },
     {
       path: '/audit',
       name: 'audit',
       component: () => import('../views/AuditView.vue'),
-      meta: { roles: ['Admin'] },
+      meta: { roles: ['Admin'], title: 'Audit' },
     },
     {
       path: '/projects',
       name: 'projects',
+      meta: { title: 'Projects' },
       component: () => import('../views/ProjectsView.vue'),
     },
     {
       path: '/import',
       name: 'import',
       component: () => import('../views/ImportView.vue'),
-      meta: { roles: ['Editor', 'Admin'] },
+      meta: { roles: ['Editor', 'Admin'], title: 'Import' },
     },
     {
       path: '/login',
@@ -46,19 +60,19 @@ const router = createRouter({
     {
       path: '/members',
       name: 'members',
+      meta: { roles: ['Admin'], title: 'Members' },
       component: () => import('../views/MembersView.vue'),
-      meta: { roles: ['Admin'] },
     },
     {
       path: '/create',
       name: 'create',
-      meta: { roles: ['Editor', 'Admin'] },
+      meta: { roles: ['Editor', 'Admin'], title: 'Create resource' },
       component: () => import('../views/CreateView.vue'),
     },
     {
       path: '/edit',
       name: 'edit',
-      meta: { roles: ['Editor', 'Admin'] },
+      meta: { roles: ['Editor', 'Admin'], title: 'Edit resource' },
       component: () => import('../views/EditView.vue'),
     },
   ],

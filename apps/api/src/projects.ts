@@ -284,5 +284,23 @@ export function projectRoutes(
       )
     })
   )
+  router.get(
+    environment + '/summary',
+    readers,
+    validScope,
+    run(async (req, res) => {
+      const rows = await client.setting.groupBy({
+        by: ['type'],
+        where: { environmentId: req.params.environmentId, deleted: false },
+        _count: { _all: true },
+      })
+      const counts = { String: 0, Number: 0, Boolean: 0, JSON: 0 }
+      for (const row of rows) counts[row.type] = row._count._all
+      res.json({
+        counts,
+        total: Object.values(counts).reduce((sum, count) => sum + count, 0),
+      })
+    })
+  )
   return router
 }

@@ -3,7 +3,5 @@ import Layout from './components/Layout.vue'
 </script>
 
 <template>
-  <div class="min-h-screen bg-backgroundColor">
-    <Layout />
-  </div>
+  <Layout />
 </template>
