@@ -53,6 +53,10 @@ async function changeEnvironment(event: Event) {
         >+ Create resource</router-link
       >
       <router-link to="/projects">Projects</router-link>
+      <router-link v-if="scope.environmentId" to="/history"
+        >History</router-link
+      >
+      <router-link v-if="scope.role === 'Admin'" to="/audit">Audit</router-link>
       <router-link v-if="scope.role === 'Admin'" to="/members"
         >Members</router-link
       >

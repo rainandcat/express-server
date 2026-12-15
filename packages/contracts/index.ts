@@ -45,3 +45,31 @@ export interface EnvironmentSummary {
   id: string
   name: string
 }
+
+export type SettingAction =
+  | 'Initial'
+  | 'Create'
+  | 'Update'
+  | 'Delete'
+  | 'Import'
+  | 'Restore'
+export interface SettingRevision extends TypedSetting {
+  deleted: boolean
+  action: SettingAction
+  actor: string | null
+  createdAt: string
+}
+export interface AuditEvent {
+  id: string
+  key: string
+  version: number
+  action: SettingAction
+  actor: string | null
+  createdAt: string
+}
+export interface AuditPage {
+  rows: AuditEvent[]
+  total: number
+  page: number
+  size: number
+}

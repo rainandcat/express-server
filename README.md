@@ -25,7 +25,8 @@ npm run db:tool -- compare mockData/DB.json
 1. 在首頁搜尋 `menu.page`，觀察陣列如何展開成可編輯的路徑。
 2. 點選 **Create resource**，貼上 `{"key":"messages.greeting","value":"Hello Taipei"}` 並儲存。再次新增相同資料，展示 409 錯誤與原值保留。
 3. 回到 **Resources**，搜尋 `greeting`，點選 **Edit**。重新整理頁面後修改文案並儲存。搜尋新文案，刪除這筆示範資料，再清空搜尋確認結果。
-4. 執行 `npm test` 展示並行請求與交易回滾。測試會自動使用一個新的本機 PostgreSQL 容器。
+4. 從設定列進入 History，比較兩個版本。Admin 可預覽及還原舊值，再到 Audit 以 Restore 動作篩選。刪除後可由頂層 History 尋找該鍵。
+5. 執行 `npm test` 展示並行請求與交易回滾。測試會自動使用一個新的本機 PostgreSQL 容器。
 
 ## API
 

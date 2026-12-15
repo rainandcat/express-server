@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Configuration Manager API
-  version: 0.4.0
+  version: 0.5.0
 servers:
   - url: /api
 security:
@@ -396,6 +396,116 @@ paths:
               schema:
                 $ref: "#/components/schemas/BatchResult"
         "500": *a1
+  /projects/{projectId}/environments/{environmentId}/settings/{key}/history:
+    parameters: &a8
+      - &a9
+        name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+      - &a10
+        name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: readHistory
+      responses:
+        "200":
+          description: Version snapshots, latest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SettingRevision"
+        "400": &a7
+          $ref: "#/components/responses/Error"
+        "401": *a7
+        "403": *a7
+        "404": *a7
+        "409": *a7
+        "500": *a7
+  /projects/{projectId}/environments/{environmentId}/settings/{key}/restore:
+    parameters: *a8
+    post:
+      operationId: restoreSetting
+      description: Admin only. Restores the target snapshot to a new version after
+        checking the supplied current version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreSettings"
+      responses:
+        "200":
+          description: Restored version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        "400": *a7
+        "401": *a7
+        "403": *a7
+        "404": *a7
+        "409": *a7
+        "500": *a7
+  /projects/{projectId}/environments/{environmentId}/audit:
+    parameters:
+      - *a9
+      - *a10
+    get:
+      operationId: readAudit
+      description: Admin only.
+      parameters:
+        - name: action
+          in: query
+          schema: &a18
+            enum:
+              - Initial
+              - Create
+              - Update
+              - Delete
+              - Import
+              - Restore
+        - name: actor
+          in: query
+          schema:
+            type: string
+        - name: since
+          in: query
+          schema: &a11
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          schema: *a11
+        - name: page
+          in: query
+          schema: &a19
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Filtered audit events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPage"
+        "400": *a7
+        "401": *a7
+        "403": *a7
+        "404": *a7
+        "409": *a7
+        "500": *a7
 components:
   securitySchemes:
     bearerAuth:
@@ -434,9 +544,9 @@ components:
     Project:
       type: object
       properties:
-        id: &a7
+        id: &a12
           type: string
-        name: *a7
+        name: *a12
         role:
           enum:
             - Viewer
@@ -449,24 +559,24 @@ components:
     Environment:
       type: object
       properties:
-        id: *a7
-        name: *a7
+        id: *a12
+        name: *a12
       required:
         - id
         - name
     SettingInput:
       type: object
       properties:
-        key: &a8
+        key: &a13
           type: string
           maxLength: 256
-        type: &a9
+        type: &a14
           enum:
             - String
             - Number
             - Boolean
             - JSON
-        value: &a10
+        value: &a15
           description: JSON value matching the declared setting type.
       required:
         - key
@@ -475,10 +585,10 @@ components:
     Setting:
       type: object
       properties:
-        key: *a8
-        type: *a9
-        value: *a10
-        version: &a11
+        key: *a13
+        type: *a14
+        value: *a15
+        version: &a16
           type: integer
           minimum: 1
       required:
@@ -489,9 +599,9 @@ components:
     SettingUpdate:
       type: object
       properties:
-        type: *a9
-        value: *a10
-        version: *a11
+        type: *a14
+        value: *a15
+        version: *a16
       required:
         - type
         - value
@@ -499,7 +609,7 @@ components:
     Version:
       type: object
       properties:
-        version: *a11
+        version: *a16
       required:
         - version
     SettingPage:
@@ -509,10 +619,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Setting"
-        total: &a12
+        total: &a17
           type: integer
-        page: *a12
-        size: *a12
+        page: *a17
+        size: *a17
       required:
         - rows
         - total
@@ -528,10 +638,10 @@ components:
           items:
             type: object
             properties:
-              key: *a8
-              type: *a9
-              value: *a10
-              version: *a11
+              key: *a13
+              type: *a14
+              value: *a15
+              version: *a16
             required:
               - key
               - type
@@ -542,20 +652,80 @@ components:
     BatchResult:
       type: object
       properties:
-        count: *a12
+        count: *a17
         errors:
           type: array
           items:
             type: object
             properties:
-              row: *a12
-              message: *a7
+              row: *a17
+              message: *a12
             required:
               - row
               - message
       required:
         - count
         - errors
+    SettingRevision:
+      allOf:
+        - $ref: "#/components/schemas/Setting"
+        - type: object
+          required:
+            - action
+            - actor
+            - createdAt
+            - deleted
+          properties:
+            action: *a18
+            actor: &a20
+              type:
+                - string
+                - "null"
+            createdAt: *a11
+            deleted:
+              type: boolean
+    AuditEvent:
+      type: object
+      required:
+        - id
+        - key
+        - version
+        - action
+        - actor
+        - createdAt
+      properties:
+        id:
+          type: string
+        key:
+          type: string
+        version: *a19
+        action: *a18
+        actor: *a20
+        createdAt: *a11
+    AuditPage:
+      type: object
+      required:
+        - rows
+        - total
+        - page
+        - size
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        total:
+          type: integer
+        page: *a19
+        size: *a19
+    RestoreSettings:
+      type: object
+      required:
+        - version
+        - targetVersion
+      properties:
+        version: *a19
+        targetVersion: *a19
   responses:
     Session:
       description: Session access token and rotated HttpOnly refresh cookie

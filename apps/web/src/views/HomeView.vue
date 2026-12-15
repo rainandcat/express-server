@@ -114,7 +114,7 @@ async function download() {
               <th scope="col" class="p-3">Value</th>
               <th scope="col" class="p-3">Type</th>
               <th scope="col" class="p-3">Version</th>
-              <th v-if="scope.canWrite" scope="col" class="p-3">Operations</th>
+              <th scope="col" class="p-3">Operations</th>
             </tr>
           </thead>
           <tbody>
@@ -125,8 +125,9 @@ async function download() {
               </td>
               <td class="p-3">{{ row.type }}</td>
               <td class="p-3">{{ row.version }}</td>
-              <td v-if="scope.canWrite" class="whitespace-nowrap p-3">
+              <td class="whitespace-nowrap p-3">
                 <el-button
+                  v-if="scope.canWrite"
                   link
                   type="primary"
                   @click="
@@ -134,8 +135,18 @@ async function download() {
                   "
                   >Edit</el-button
                 >
-                <el-button link type="danger" @click="askDelete(row)"
+                <el-button
+                  v-if="scope.canWrite"
+                  link
+                  type="danger"
+                  @click="askDelete(row)"
                   >Delete</el-button
+                >
+                <router-link
+                  class="ml-3"
+                  :aria-label="'History for ' + row.key"
+                  :to="{ name: 'history', query: { key: row.key } }"
+                  >History</router-link
                 >
               </td>
             </tr>

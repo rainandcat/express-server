@@ -12,6 +12,153 @@ const { createRepository, seedDatabase } = require('./dist/repository')
 const { importJsonFile, compareJsonFile } = require('./dist/database')
 const password = 'config-test-password'
 
+test('history snapshots, restore, filtered audit and transaction rollback stay consistent', async (t) => {
+  const data = await setup(t)
+  const { send, editor, admin, viewer, settings, scope, client, accounts } =
+    data
+  const history = settings + '/greeting/history'
+  const restore = settings + '/greeting/restore'
+  const events = scope + '/audit'
+  assert.equal((await data.create('greeting', 'Hello')).status, 201)
+  const repeated = await data.put('greeting', {
+    type: 'String',
+    value: 'Hello',
+    version: 1,
+  })
+  assert.equal((await repeated.json()).version, 1)
+  assert.equal(
+    (
+      await data.put('greeting', {
+        type: 'JSON',
+        value: { nested: [false, 0] },
+        version: 1,
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (await data.put('greeting', { type: 'String', value: 'World', version: 2 }))
+      .status,
+    200
+  )
+  const revisions = await (await send(history, 'GET', undefined, viewer)).json()
+  assert.deepEqual(
+    revisions.map(({ version, type, value }) => [version, type, value]),
+    [
+      [3, 'String', 'World'],
+      [2, 'JSON', { nested: [false, 0] }],
+      [1, 'String', 'Hello'],
+    ]
+  )
+  assert.ok(
+    revisions.every(
+      (revision) =>
+        revision.actor === accounts.Editor.email && revision.createdAt
+    )
+  )
+  for (const token of [editor, viewer]) {
+    assert.equal(
+      (await send(restore, 'POST', { version: 3, targetVersion: 1 }, token))
+        .status,
+      403
+    )
+    assert.equal((await send(events, 'GET', undefined, token)).status, 403)
+  }
+  assert.equal(
+    (await send(restore, 'POST', { version: 2, targetVersion: 1 }, admin))
+      .status,
+    409
+  )
+  const restored = await send(
+    restore,
+    'POST',
+    { version: 3, targetVersion: 1 },
+    admin
+  )
+  assert.equal(restored.status, 200)
+  assert.deepEqual(await restored.json(), {
+    key: 'greeting',
+    type: 'String',
+    value: 'Hello',
+    version: 4,
+  })
+  const after = await (await send(history, 'GET', undefined, viewer)).json()
+  assert.deepEqual(after.slice(1), revisions)
+  const since = encodeURIComponent(new Date(Date.now() - 60000).toISOString())
+  const found = await (
+    await send(
+      events +
+        '?action=Restore&actor=' +
+        encodeURIComponent(accounts.Admin.email) +
+        '&since=' +
+        since,
+      'GET',
+      undefined,
+      admin
+    )
+  ).json()
+  assert.equal(found.total, 1)
+  assert.deepEqual(Object.keys(found.rows[0]).sort(), [
+    'action',
+    'actor',
+    'createdAt',
+    'id',
+    'key',
+    'version',
+  ])
+  await client.$executeRaw`ALTER TABLE "AuditEvent" ADD CONSTRAINT "test_audit_fail" CHECK ("key" <> 'greeting') NOT VALID`
+  try {
+    const failure = await data.put('greeting', {
+      type: 'String',
+      value: 'Rollback',
+      version: 4,
+    })
+    assert.equal(failure.status, 500)
+    assert.deepEqual((await data.list())[0], {
+      key: 'greeting',
+      type: 'String',
+      value: 'Hello',
+      version: 4,
+    })
+    assert.deepEqual(
+      await (await send(history, 'GET', undefined, viewer)).json(),
+      after
+    )
+    assert.equal(
+      (await (await send(events, 'GET', undefined, admin)).json()).total,
+      4
+    )
+  } finally {
+    await client.$executeRaw`ALTER TABLE "AuditEvent" DROP CONSTRAINT "test_audit_fail"`
+  }
+  assert.equal(
+    (await send(settings + '/greeting', 'DELETE', { version: 4 }, editor))
+      .status,
+    204
+  )
+  assert.equal(
+    (await (await send(history, 'GET', undefined, viewer)).json())[0].deleted,
+    true
+  )
+  const batch = {
+    format: 1,
+    settings: [
+      { key: 'one', type: 'Number', value: 0 },
+      { key: 'two', type: 'Boolean', value: false },
+    ],
+  }
+  assert.equal(
+    (await send(scope + '/import', 'POST', batch, editor)).status,
+    200
+  )
+  for (const key of ['one', 'two']) {
+    const entry = await (
+      await send(settings + '/' + key + '/history', 'GET', undefined, viewer)
+    ).json()
+    assert.equal(entry[0].action, 'Import')
+  }
+})
+
 function testClient() {
   if (!process.env.TEST_DATABASE_URL)
     throw new Error('Use the root npm run test:http command.')

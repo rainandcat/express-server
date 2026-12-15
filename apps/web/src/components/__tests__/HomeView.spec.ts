@@ -40,6 +40,7 @@ it('sends string and zero filters to the API and reloads after deletion', async 
     routes: [
       { path: '/', component: HomeView },
       { path: '/import', component: HomeView },
+      { path: '/history', name: 'history', component: HomeView },
     ],
   })
   await router.push('/')

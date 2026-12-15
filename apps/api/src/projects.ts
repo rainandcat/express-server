@@ -4,6 +4,7 @@ import { Router, type RequestHandler } from 'express'
 import type { createAuth } from './auth'
 import { ResourceError } from './resourceError'
 import { createSettings, settingInput, versionInput } from './settings'
+import { readAudit, readHistory } from './history'
 
 function label(value: unknown) {
   if (typeof value !== 'string' || !value.trim() || value.length > 100) {
@@ -180,9 +181,11 @@ export function projectRoutes(
       res
         .status(201)
         .json(
-          await createSettings(client, req.params.environmentId).create(
-            settingInput(req.body)
-          )
+          await createSettings(
+            client,
+            req.params.environmentId,
+            res.locals.user.id
+          ).create(settingInput(req.body))
         )
     })
   )
@@ -193,10 +196,11 @@ export function projectRoutes(
     run(async (req, res) => {
       const input = settingInput({ ...req.body, key: req.params.key })
       res.json(
-        await createSettings(client, req.params.environmentId).update(
-          input,
-          versionInput(req.body?.version)
-        )
+        await createSettings(
+          client,
+          req.params.environmentId,
+          res.locals.user.id
+        ).update(input, versionInput(req.body?.version))
       )
     })
   )
@@ -205,10 +209,11 @@ export function projectRoutes(
     writers,
     validScope,
     run(async (req, res) => {
-      await createSettings(client, req.params.environmentId).remove(
-        req.params.key,
-        versionInput(req.body?.version)
-      )
+      await createSettings(
+        client,
+        req.params.environmentId,
+        res.locals.user.id
+      ).remove(req.params.key, versionInput(req.body?.version))
       res.status(204).end()
     })
   )
@@ -230,9 +235,53 @@ export function projectRoutes(
       const preview = req.query.preview === 'true'
       const result = await createSettings(
         client,
-        req.params.environmentId
+        req.params.environmentId,
+        res.locals.user.id
       ).batch(req.body, preview)
       res.status(result.errors.length && !preview ? 409 : 200).json(result)
+    })
+  )
+  router.get(
+    settings + '/:key/history',
+    readers,
+    validScope,
+    run(async (req, res) => {
+      res.json(
+        await readHistory(client, req.params.environmentId, req.params.key)
+      )
+    })
+  )
+  router.post(
+    settings + '/:key/restore',
+    admins,
+    validScope,
+    run(async (req, res) => {
+      res.json(
+        await createSettings(
+          client,
+          req.params.environmentId,
+          res.locals.user.id
+        ).restore(
+          req.params.key,
+          versionInput(req.body?.version),
+          versionInput(req.body?.targetVersion)
+        )
+      )
+    })
+  )
+  router.get(
+    environment + '/audit',
+    admins,
+    validScope,
+    run(async (req, res) => {
+      res.json(
+        await readAudit(
+          client,
+          req.params.environmentId,
+          req.query,
+          integer(req.query.page, 1, 100000)
+        )
+      )
     })
   )
   return router

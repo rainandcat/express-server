@@ -1,6 +1,7 @@
 import { Prisma, PrismaClient } from '@prisma/client'
 import { ResourceError } from './resourceError'
 import { flatten } from './legacyData'
+import { recordChange } from './history'
 
 export const defaultProject = 'default'
 export const defaultEnvironment = 'default-development'
@@ -70,7 +71,7 @@ export function createRepository(
       if (await tx.setting.count({ where: { environmentId } })) {
         throw new ResourceError(409, 'Import requires an empty environment.')
       }
-      await tx.setting.createMany({
+      const imported = await tx.setting.createManyAndReturn({
         data: flatten(data).map(({ key, value }) => ({
           environmentId,
           key,
@@ -79,6 +80,7 @@ export function createRepository(
           type: typeof value === 'number' ? 'Number' : 'String',
         })),
       })
+      for (const row of imported) await recordChange(tx, row, 'Import')
       await tx.configDocument.update({
         where: where(),
         data: { data, importedHash: hash },

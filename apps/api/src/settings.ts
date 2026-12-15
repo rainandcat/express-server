@@ -4,10 +4,12 @@ import {
   PrismaClient,
   type Setting,
   type SettingType,
+  type SettingAction,
 } from '@prisma/client'
 import type { JsonValue, TypedSettingInput } from '@config-manager/contracts'
 import { parsePath } from './legacyData'
 import { ResourceError } from './resourceError'
+import { jsonInput, recordChange } from './history'
 
 function isJson(value: unknown): value is JsonValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean')
@@ -53,8 +55,6 @@ const conflict = () =>
     409,
     'This setting changed. Reload its version and try again.'
   )
-const dbValue = (value: Prisma.JsonValue) =>
-  value === null ? Prisma.JsonNull : value
 export const publicSetting = ({ key, type, value, version }: Setting) => ({
   key,
   type,
@@ -66,7 +66,11 @@ function active(row: Setting | null): row is Setting & { deleted: false } {
   return !!row && !row.deleted
 }
 
-export function createSettings(client: PrismaClient, environmentId: string) {
+export function createSettings(
+  client: PrismaClient,
+  environmentId: string,
+  actorId?: string
+) {
   const byKey = (key: string) => ({ environmentId_key: { environmentId, key } })
 
   async function transact<T>(
@@ -87,9 +91,12 @@ export function createSettings(client: PrismaClient, environmentId: string) {
   async function write(
     tx: Prisma.TransactionClient,
     input: TypedSettingInput,
-    previous: Setting | null
+    previous: Setting | null,
+    action: SettingAction,
+    deleted = false
   ) {
     if (
+      action !== 'Restore' &&
       active(previous) &&
       previous.type === input.type &&
       isDeepStrictEqual(previous.value, input.value)
@@ -97,19 +104,21 @@ export function createSettings(client: PrismaClient, environmentId: string) {
       return previous
     const columns = {
       type: input.type as SettingType,
-      value: dbValue(input.value),
+      value: jsonInput(input.value),
       displayValue:
         typeof input.value === 'string'
           ? input.value
           : JSON.stringify(input.value),
       version: (previous?.version ?? 0) + 1,
-      deleted: false,
+      deleted,
     }
-    return tx.setting.upsert({
+    const updated = await tx.setting.upsert({
       where: byKey(input.key),
       create: { ...columns, environmentId, key: input.key },
       update: columns,
     })
+    await recordChange(tx, updated, action, actorId)
+    return updated
   }
 
   async function list(search = '', value = '', page = 1, size = 25) {
@@ -141,7 +150,7 @@ export function createSettings(client: PrismaClient, environmentId: string) {
     return transact(async (tx) => {
       const previous = await tx.setting.findUnique({ where: byKey(input.key) })
       if (active(previous)) throw new ResourceError(409, 'Key already exists.')
-      return publicSetting(await write(tx, input, previous))
+      return publicSetting(await write(tx, input, previous, 'Create'))
     })
   }
 
@@ -153,7 +162,7 @@ export function createSettings(client: PrismaClient, environmentId: string) {
         throw new ResourceError(404, 'Setting not found.')
       }
       if (previous.version !== expected) throw conflict()
-      return publicSetting(await write(tx, input, previous))
+      return publicSetting(await write(tx, input, previous, 'Update'))
     })
   }
 
@@ -162,10 +171,39 @@ export function createSettings(client: PrismaClient, environmentId: string) {
       const previous = await tx.setting.findUnique({ where: byKey(key) })
       if (!previous) throw new ResourceError(404, 'Setting not found.')
       if (previous.deleted || previous.version !== expected) throw conflict()
-      await tx.setting.update({
+      const deleted = await tx.setting.update({
         where: byKey(key),
         data: { deleted: true, version: { increment: 1 } },
       })
+      await recordChange(tx, deleted, 'Delete', actorId)
+    })
+  }
+
+  async function restore(key: string, version: number, targetVersion: number) {
+    return transact(async (tx) => {
+      const previous = await tx.setting.findUnique({ where: byKey(key) })
+      if (!previous) throw new ResourceError(404, 'Setting not found.')
+      if (previous.version !== version) throw conflict()
+      const target = await tx.settingRevision.findUnique({
+        where: {
+          environmentId_key_version: {
+            environmentId,
+            key,
+            version: targetVersion,
+          },
+        },
+      })
+      if (!target) throw new ResourceError(404, 'Version not found.')
+      if (targetVersion === version) return publicSetting(previous)
+      return publicSetting(
+        await write(
+          tx,
+          settingInput(target),
+          previous,
+          'Restore',
+          target.deleted
+        )
+      )
     })
   }
 
@@ -220,11 +258,11 @@ export function createSettings(client: PrismaClient, environmentId: string) {
       }
       if (!preview && !errors.length) {
         for (const { item, previous } of operations)
-          await write(tx, item, previous)
+          await write(tx, item, previous, 'Import')
       }
       return { errors, count: errors.length ? 0 : operations.length }
     })
   }
 
-  return { list, get, create, update, remove, exportAll, batch }
+  return { list, get, create, update, remove, restore, exportAll, batch }
 }

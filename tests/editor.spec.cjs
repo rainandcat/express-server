@@ -6,6 +6,7 @@ const { expect, test } = require('@playwright/test')
 const { createApp } = require('../apps/api/dist/app')
 const { ensureUser } = require('../apps/api/dist/auth')
 const { seedDatabase } = require('../apps/api/dist/repository')
+const { createSettings } = require('../apps/api/dist/settings')
 const { PrismaClient } = createRequire(
   path.resolve(__dirname, '../apps/api/package.json')
 )('@prisma/client')
@@ -15,6 +16,43 @@ let web
 let baseURL
 let client
 const password = 'config-test-password'
+
+test('admin compares historical values, previews restore and finds the audit event', async ({
+  page,
+}) => {
+  const service = createSettings(client, 'default-development')
+  await service.create({ key: 'history.demo', value: 'Hello', type: 'String' })
+  await service.update(
+    { key: 'history.demo', value: { info: [false, 0] }, type: 'JSON' },
+    1
+  )
+  await service.update(
+    { key: 'history.demo', value: 'World', type: 'String' },
+    2
+  )
+  await login(page, 'Admin')
+  await page.getByRole('link', { name: 'History for history.demo' }).click()
+  await expect(page.getByRole('region', { name: 'Before' })).toContainText(
+    'JSON'
+  )
+  await expect(page.getByRole('region', { name: 'After' })).toContainText(
+    'World'
+  )
+  await page.getByLabel('Earlier version').selectOption('1')
+  await page.getByRole('button', { name: 'Restore earlier version' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Hello')
+  await page
+    .getByRole('button', { name: 'Confirm restore', exact: true })
+    .click()
+  await expect(page.getByRole('status')).toContainText('Version restored')
+  await expect(page.getByRole('region', { name: 'After' })).toContainText(
+    'Hello'
+  )
+  await page.getByRole('link', { name: 'Audit', exact: true }).click()
+  await page.getByLabel('Action').selectOption('Restore')
+  await page.getByRole('button', { name: 'Filter audit' }).click()
+  await expect(page.getByText('Restore · history.demo · V4')).toBeVisible()
+})
 const settingsRequest =
   /\/api\/projects\/[^/]+\/environments\/[^/]+\/settings(?:\?|$)/
 
@@ -157,9 +195,11 @@ test('downloads the example and persists a create, edit and delete through the e
     page.getByRole('cell', { name: 'messages.example', exact: true })
   ).toBeVisible()
   await expect(row).toHaveCount(0)
-  expect((await response).rows).toEqual([
-    expect.objectContaining({ key: 'messages.example', value: 'Hello' }),
-  ])
+  const remaining = (await response).rows
+  expect(remaining).toContainEqual(
+    expect.objectContaining({ key: 'messages.example', value: 'Hello' })
+  )
+  expect(remaining.some((resource) => resource.key === key)).toBe(false)
 })
 
 test('handles delayed, empty and unavailable responses, and keeps a conflicting draft', async ({
@@ -167,7 +207,7 @@ test('handles delayed, empty and unavailable responses, and keeps a conflicting 
 }) => {
   await login(page, 'Editor')
   await expect(
-    page.getByRole('cell', { name: 'messages.example' })
+    page.getByRole('cell', { name: 'messages.example', exact: true })
   ).toBeVisible()
   const endpoint = settingsRequest
   let respond
@@ -194,7 +234,7 @@ test('handles delayed, empty and unavailable responses, and keeps a conflicting 
   )
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(
-    page.getByRole('cell', { name: 'messages.example' })
+    page.getByRole('cell', { name: 'messages.example', exact: true })
   ).toBeVisible()
 
   await page.goto(new URL('/edit', baseURL).href)
