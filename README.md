@@ -4,6 +4,8 @@
 
 ## 本機啟動
 
+也可以用 [Docker Compose](docs/LOCAL-DEPLOY.md) 啟動已建置的前後端、Nginx 與 PostgreSQL，並驗證本機回復流程。
+
 使用 Node.js 22（測試版本 22.14.0）和 Docker，從專案根目錄安裝依賴與啟動本機資料庫。
 
 ```powershell

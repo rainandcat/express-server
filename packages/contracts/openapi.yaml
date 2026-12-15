@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Configuration Manager API
-  version: 0.6.0
+  version: 0.7.0
 servers:
   - url: /api
 security:
@@ -551,6 +551,33 @@ paths:
         "403": *a13
         "404": *a13
         "500": *a13
+  /health:
+    get:
+      operationId: apiHealth
+      security: []
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                properties:
+                  status:
+                    const: ok
+        "503":
+          description: unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                properties:
+                  status:
+                    const: unavailable
 components:
   securitySchemes:
     bearerAuth:

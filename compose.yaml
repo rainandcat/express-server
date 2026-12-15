@@ -1,0 +1,66 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: config
+      POSTGRES_DB: config_manager
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the local environment file}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U config -d config_manager -h 127.0.0.1]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+
+  init:
+    pull_policy: never
+    image: config-manager-api:${APP_VERSION:-local}
+    environment:
+      DATABASE_URL: postgresql://config:${POSTGRES_PASSWORD}@db:5432/config_manager
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:?Set INITIAL_ADMIN_EMAIL}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?Set INITIAL_ADMIN_PASSWORD}
+    command: [node, docker-init.cjs]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: config-manager-api:${APP_VERSION:-local}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-local}
+    environment:
+      DATABASE_URL: postgresql://config:${POSTGRES_PASSWORD}@db:5432/config_manager
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3030/health').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+
+  web:
+    image: config-manager-web:${APP_VERSION:-local}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-local}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, "http://127.0.0.1/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+
+volumes:
+  postgres:

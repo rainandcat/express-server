@@ -30,6 +30,14 @@ export function createApp(client: PrismaClient) {
   const app = express()
   const auth = createAuth(client, defaultProject)
   app.use(express.json())
+  app.get('/health', async (_req, res) => {
+    try {
+      await client.$queryRaw`SELECT 1`
+      res.json({ status: 'ok' })
+    } catch {
+      res.status(503).json({ status: 'unavailable' })
+    }
+  })
   app.use(auth.routes)
   app.use(projectRoutes(client, auth))
   app.use(handleError)

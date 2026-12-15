@@ -313,21 +313,27 @@
 
 **SPEC**　R07。新環境能以容器啟動服務，程式變更能自動驗證，部署及回復步驟可在本機演練。
 
-**PLAN**　前置 Phase 06 通過驗收且已提交，SHA 待填。狀態 TODO。
+**PLAN**　前置 Phase 06 `605022f34d2d808a29c36eea92d562a8272283a2` 已驗收並提交。狀態驗收通過，待提交。
 
-- [ ] P07-I01　建立前後端 Dockerfile、Compose、PostgreSQL volume、健康檢查、初始化及 Nginx 代理。
-- [ ] P07-V01　在隔離的 Compose 專案執行 docker compose up --build -d，確認服務健康、深層路由重整及 API 正常。寫入後重啟容器，資料仍在。
-- [ ] P07-I02　建立 GitHub Actions 工作流程，涵蓋乾淨安裝、測試庫、型別、格式、測試、建置及 E2E。
-- [ ] P07-V02　檢查 workflow 語法，於本機重跑相同工作步驟。用隔離樣本驗證失敗會傳回非零狀態。遠端實跑須另有授權，未執行不得宣稱遠端 CI 通過。
-- [ ] P07-I03　建立可識別版本的產物、環境變數注入、部署與回復程序，將外部發布設為另行授權。
-- [ ] P07-V03　本機以 production build 啟動，完成登入、修改、還原，演練回到前一可用映像。確認前端產物、映像設定及日誌不含測試密鑰。
+- [x] P07-I01　建立前後端 Dockerfile、Compose、PostgreSQL volume、健康檢查、初始化及 Nginx 代理。
+- [x] P07-V01　在隔離的 Compose 專案執行 docker compose up --build -d，確認服務健康、深層路由重整及 API 正常。寫入後重啟容器，資料仍在。
+- [x] P07-I02　建立 GitHub Actions 工作流程，涵蓋乾淨安裝、測試庫、型別、格式、測試、建置及 E2E。
+- [x] P07-V02　檢查 workflow 語法，於本機重跑相同工作步驟。用隔離樣本驗證失敗會傳回非零狀態。遠端實跑須另有授權，未執行不得宣稱遠端 CI 通過。
+- [x] P07-I03　建立可識別版本的產物、環境變數注入、部署與回復程序，將外部發布設為另行授權。
+- [x] P07-V03　本機以 production build 啟動，完成登入、修改、還原，演練回到前一可用映像。確認前端產物、映像設定及日誌不含測試密鑰。
 
 **結案 Checklist**
 
-- [ ] P07-C1　上述功能與驗證全數完成，真實入口整合及完整回歸通過，證據已填。
-- [ ] P07-C2　審閱差異、範圍與相容性，更新面試筆記及交接欄，無未解阻礙。
+- [x] P07-C1　上述功能與驗證全數完成，真實入口整合及完整回歸通過，證據已填。
+- [x] P07-C2　審閱差異、範圍與相容性，更新面試筆記及交接欄，無未解阻礙。
 
-**執行紀錄**　依第 5 節逐項填入。驗收結果待填，修復與阻礙待填，續作起點 P07-I01。
+**執行紀錄**　分支 `feature/phase-07-devops`，Windows、Docker Engine 29.6.2、Compose 5.3.1。
+
+| 任務 ID | 工作目錄及環境 | 指令或操作與輸入 | 預期 | 實際結果與證據 | 判定 |
+| --- | --- | --- | --- | --- | --- |
+| P07-V01 | 根目錄，Compose 專案 `config-rehearsal-7e1e6b2c` | `npm run verify:compose` 執行 `docker compose up --build -d --wait`，Chromium 重開深層路由，重啟容器 | 三項服務健康、初始化完成、重啟後仍可讀取 | db、api、web 通過健康檢查，init 成功，`/edit?key=compose.rehearsal` 回傳 200，重啟後還原的 V3 仍在。 | 通過 |
+| P07-V02 | actionlint 容器及乾淨的 Windows 工作區 | actionlint 1.7.7、`npm ci`、Chromium 安裝及 `npm run verify`；將非法 JavaScript 傳給 ESLint stdin | 工作流程語法、等效步驟及故障退出碼可核對 | actionlint 通過，完整的本機 CI 步驟通過，隔離的非法樣本退出碼為 1。尚無遠端 CI 執行紀錄。 | 通過 |
+| P07-V03 | 本機 Compose 正式建置環境 | 登入、修改與還原，切回 `7e1e6b2c-previous` | 先前映像可用且資料保留，產物無注入的測試密碼 | `/version.txt` 顯示回復的標籤，還原值與版本一致。映像設定、靜態前端和日誌均未發現演練密碼。兩個映像標籤使用相同程式內容，以本機驗證版本切換。 | 通過 |
 
 **驗收通過後必須提交**　`git commit -m "ci(phase-07): containerize services and automate verification"`。依第 3 節核對提交，成功後才可進入 Phase 08。
 

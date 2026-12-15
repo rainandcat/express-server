@@ -2,6 +2,8 @@
 
 瀏覽器透過 `/api` 呼叫下列路徑。Vite 代理會移除該前綴。機器可讀的契約見 [OpenAPI](openapi.yaml)。
 
+`GET /health` 查詢資料庫連線狀態，回傳 200 或 503，供本機容器判斷服務是否可用。
+
 `POST /auth/login` 接收帳號與密碼，回傳短效 bearer token 並設定 refresh cookie。`POST /auth/refresh` 輪替兩個 token，`POST /auth/logout` 撤銷工作階段，`GET /auth/me` 回傳身分與預設專案角色。
 
 `GET /projects` 回傳登入者可存取的專案與角色。以下設定路徑均以 `/projects/{projectId}/environments/{environmentId}` 為前綴。Viewer 可讀，Editor 與 Admin 可寫入與匯入匯出，只有 Admin 可讀寫 `/projects/{projectId}/members`。未驗證時回傳 401，角色不符時回傳 403。
