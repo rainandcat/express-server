@@ -6,7 +6,7 @@ defineEmits<{ save: [] }>()
 <template>
   <form class="flex flex-col gap-4" @submit.prevent="$emit('save')">
     <slot />
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error" class="feedback error" role="alert">{{ error }}</p>
     <el-button
       class="self-end"
       type="primary"

@@ -48,15 +48,29 @@ async function create(kind: 'project' | 'environment') {
 
 <template>
   <main class="mx-auto max-w-screen-md p-6">
-    <h1 class="mb-4 text-xl font-semibold">Projects and environments</h1>
-    <ul class="mb-5">
-      <li v-for="project in scope.projects" :key="project.id">
-        {{ project.name }} · {{ project.role }}
-      </li>
-    </ul>
+    <div class="page-heading">
+      <div>
+        <h1>Projects and environments</h1>
+        <p>Review your project access and manage environments.</p>
+      </div>
+    </div>
+    <section class="panel mb-5" aria-label="Accessible projects">
+      <h2>Project access</h2>
+      <ul v-if="scope.projects.length" class="timeline">
+        <li
+          v-for="project in scope.projects"
+          :key="project.id"
+          class="section-heading"
+        >
+          <strong>{{ project.name }}</strong>
+          <span class="role-label">{{ project.role }}</span>
+        </li>
+      </ul>
+      <p v-else class="muted">You have no project access yet.</p>
+    </section>
     <form
       v-if="scope.canCreateProject"
-      class="mb-5 flex gap-3"
+      class="mb-5 actions"
       @submit.prevent="create('project')"
     >
       <el-input v-model="projectName" aria-label="New project name" required />
@@ -66,7 +80,7 @@ async function create(kind: 'project' | 'environment') {
     </form>
     <form
       v-if="scope.role === 'Admin'"
-      class="flex gap-3"
+      class="actions"
       @submit.prevent="create('environment')"
     >
       <el-input
@@ -78,7 +92,7 @@ async function create(kind: 'project' | 'environment') {
         >Create environment</el-button
       >
     </form>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="status" role="status">{{ status }}</p>
+    <p v-if="error" class="feedback error mt-4" role="alert">{{ error }}</p>
+    <p v-if="status" class="feedback mt-4" role="status">{{ status }}</p>
   </main>
 </template>

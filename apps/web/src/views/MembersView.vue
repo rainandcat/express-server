@@ -14,18 +14,23 @@ const role = ref<ProjectRole>('Viewer')
 const error = ref('')
 const pending = ref(false)
 const status = ref('')
+const loading = ref(false)
 
 async function load() {
-  members.value = (
-    await api.get<SessionUser[]>(scope.projectUrl + '/members')
-  ).data
+  loading.value = true
+  error.value = ''
+  try {
+    members.value = (
+      await api.get<SessionUser[]>(scope.projectUrl + '/members')
+    ).data
+  } catch (issue) {
+    error.value = requestError(issue, 'Could not load members.')
+  } finally {
+    loading.value = false
+  }
 }
 
-onMounted(() =>
-  load().catch((issue) => {
-    error.value = requestError(issue, 'Could not load members.')
-  })
-)
+onMounted(load)
 
 async function save() {
   if (pending.value) return
@@ -52,21 +57,35 @@ async function save() {
 
 <template>
   <main class="mx-auto max-w-screen-md p-6">
-    <h1 class="mb-4 text-xl font-semibold">Project members</h1>
-    <table class="mb-5 w-full text-left">
-      <thead>
-        <tr>
-          <th scope="col">Email</th>
-          <th scope="col">Role</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="member in members" :key="member.id">
-          <td>{{ member.email }}</td>
-          <td>{{ member.role }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="page-heading">
+      <div>
+        <h1>Project members</h1>
+        <p>Manage access for {{ scope.project?.name }}.</p>
+      </div>
+    </div>
+    <section class="panel mb-5" aria-label="Current members">
+      <p v-if="loading" role="status">Loading members…</p>
+      <p v-else-if="!members.length && !error" role="status">
+        No members found.
+      </p>
+      <table v-else class="w-full text-left">
+        <thead>
+          <tr>
+            <th scope="col">Email</th>
+            <th scope="col">Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="member in members" :key="member.id">
+            <td class="break-all py-2">{{ member.email }}</td>
+            <td>
+              <span class="role-label">{{ member.role }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <el-button v-if="error" @click="load">Retry members</el-button>
+    </section>
     <form class="flex flex-col gap-4" @submit.prevent="save">
       <label
         >Member email <el-input v-model="email" type="email" required
@@ -86,8 +105,8 @@ async function save() {
           type="password"
           autocomplete="new-password"
       /></label>
-      <p v-if="error" role="alert">{{ error }}</p>
-      <p v-if="status" role="status">{{ status }}</p>
+      <p v-if="error" class="feedback error" role="alert">{{ error }}</p>
+      <p v-if="status" class="feedback" role="status">{{ status }}</p>
       <el-button type="primary" native-type="submit" :loading="pending"
         >Save member</el-button
       >

@@ -4,6 +4,8 @@ import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import type { SettingType } from '@config-manager/contracts'
 import ResourceForm from '@/components/ResourceForm.vue'
+import JsonEditor from '@/components/JsonEditor.vue'
+import { jsonError } from '@/resource/json'
 import {
   displayValue,
   getResource,
@@ -88,7 +90,12 @@ function save() {
   try {
     next = parseValue(value.value, type.value)
   } catch (issue) {
-    error.value = issue instanceof Error ? issue.message : 'Invalid value.'
+    error.value =
+      type.value === 'JSON'
+        ? jsonError(value.value, issue)
+        : issue instanceof Error
+        ? issue.message
+        : 'Invalid value.'
     return
   }
   return submit(async () => {
@@ -136,15 +143,24 @@ function save() {
           <option>JSON</option>
         </select></label
       >
+      <JsonEditor
+        v-if="type === 'JSON'"
+        v-model="value"
+        label="Resource value"
+        :disabled="pending"
+      />
       <el-input
+        v-else
         v-model="value"
         aria-label="Resource value"
-        :type="type === 'JSON' ? 'textarea' : 'text'"
+        :disabled="pending"
       />
       <el-button v-if="conflict" :loading="loading" @click="load(true)"
         >Reload current version</el-button
       >
-      <p v-if="latestDisplay" role="status">{{ latestDisplay }}</p>
+      <p v-if="latestDisplay" class="feedback mono" role="status">
+        {{ latestDisplay }}
+      </p>
     </ResourceForm>
     <el-dialog
       v-model="saved"

@@ -85,6 +85,16 @@ router.beforeEach(async (to) => {
   if (!auth.user) return { name: 'login', query: { redirect: to.fullPath } }
   const scope = useScope()
   await scope.initialize()
+  if (to.name === 'history' || to.name === 'audit') {
+    const project = to.query.project
+    const environment = to.query.environment
+    if (typeof project === 'string' && project !== scope.projectId) {
+      await scope.selectProject(project)
+    }
+    if (typeof environment === 'string' && project === scope.projectId) {
+      scope.selectEnvironment(environment)
+    }
+  }
   if (to.meta.roles && (!scope.role || !to.meta.roles.includes(scope.role))) {
     return { name: 'home', query: { denied: '1' } }
   }

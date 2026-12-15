@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '@/auth'
 import { requestError } from '@/resource'
 import { useScope } from '@/scope'
 import { useTheme } from '@/theme'
+import WorkspaceNav from './WorkspaceNav.vue'
 
 defineOptions({ name: 'AppLayout' })
 const auth = useAuth()
@@ -13,6 +14,10 @@ const route = useRoute()
 const router = useRouter()
 const { theme, toggleTheme } = useTheme()
 const logoutError = ref('')
+const collapsed = ref(localStorage.getItem('config.sidebar') === 'closed')
+const drawer = ref(false)
+const menu = ref<HTMLButtonElement>()
+const close = ref<HTMLButtonElement>()
 
 watch(
   () => auth.user,
@@ -31,112 +36,176 @@ async function logout() {
   }
 }
 
-async function changeProject(event: Event) {
-  await scope.selectProject((event.target as HTMLSelectElement).value)
-  await router.push('/')
+function toggleSidebar() {
+  collapsed.value = !collapsed.value
+  localStorage.setItem('config.sidebar', collapsed.value ? 'closed' : 'open')
 }
 
-async function changeEnvironment(event: Event) {
+function goToResourcesIfNeeded() {
+  if (route.name === 'audit') void router.replace({ name: 'audit' })
+  else if (route.name !== 'dashboard') void router.push('/')
+}
+
+async function changeProject(event: Event) {
+  await scope.selectProject((event.target as HTMLSelectElement).value)
+  if (route.name === 'audit' && scope.role !== 'Admin') await router.push('/')
+  else goToResourcesIfNeeded()
+}
+
+function changeEnvironment(event: Event) {
   scope.selectEnvironment((event.target as HTMLSelectElement).value)
-  await router.push('/')
+  goToResourcesIfNeeded()
+}
+
+function restoreMenuFocus() {
+  void nextTick(() => menu.value?.focus())
 }
 </script>
 
 <template>
-  <div :class="auth.user ? 'app-shell' : 'min-h-screen'">
+  <a class="skip-link" href="#workspace">Skip to content</a>
+  <div
+    :class="
+      auth.user ? ['app-shell', { 'rail-closed': collapsed }] : 'signed-out'
+    "
+  >
     <aside v-if="auth.user" class="app-rail">
-      <strong class="px-3">JSON Config Manager</strong>
-      <nav aria-label="Main navigation" class="mt-6 space-y-1">
-        <router-link to="/dashboard">Dashboard</router-link>
-        <router-link to="/">Resources</router-link>
-        <router-link v-if="scope.canWrite && scope.environmentId" to="/create"
-          >+ Create resource</router-link
-        >
-        <router-link v-if="scope.environmentId" to="/history"
-          >History</router-link
-        >
-        <router-link v-if="scope.role === 'Admin'" to="/audit"
-          >Audit</router-link
-        >
-        <router-link to="/projects">Projects</router-link>
-        <router-link v-if="scope.role === 'Admin'" to="/members"
-          >Members</router-link
-        >
-      </nav>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">C</span
+        ><strong class="nav-caption">Config Manager</strong>
+      </div>
+      <button
+        class="rail-toggle"
+        type="button"
+        :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        :aria-expanded="!collapsed"
+        @click="toggleSidebar"
+      >
+        {{ collapsed ? '»' : '«' }}
+      </button>
+      <WorkspaceNav />
     </aside>
-    <div class="app-content min-w-0">
-      <header class="app-toolbar flex flex-wrap justify-between gap-3">
-        <div>
+    <el-dialog
+      v-if="auth.user"
+      v-model="drawer"
+      title="Navigation"
+      class="nav-drawer"
+      :show-close="false"
+      @opened="close?.focus()"
+      @closed="restoreMenuFocus"
+    >
+      <button
+        ref="close"
+        class="quiet-button"
+        type="button"
+        @click="drawer = false"
+      >
+        Close menu
+      </button>
+      <WorkspaceNav @navigate="drawer = false" />
+    </el-dialog>
+    <div class="app-content">
+      <header class="app-header">
+        <div class="context-bar">
+          <button
+            v-if="auth.user"
+            ref="menu"
+            class="menu-trigger quiet-button"
+            type="button"
+            :aria-expanded="drawer"
+            aria-haspopup="dialog"
+            @click="drawer = true"
+          >
+            Menu
+          </button>
           <nav
             v-if="auth.user && scope.project"
             aria-label="Breadcrumb"
-            class="app-breadcrumb mb-2"
+            class="app-breadcrumb"
           >
-            {{ scope.project.name }}
-            <template v-if="scope.environment">
-              / {{ scope.environment.name }}</template
-            >
-            <template v-if="route.meta.title">
-              / {{ route.meta.title }}</template
-            >
+            <router-link to="/projects">{{ scope.project.name }}</router-link
+            ><span aria-hidden="true">/</span>
+            <span aria-current="page">{{
+              route.meta.title || 'Workspace'
+            }}</span>
           </nav>
-          <strong v-else>JSON Config Manager</strong>
-          <div v-if="auth.user" class="flex flex-wrap items-center gap-3">
-            <label v-if="scope.projects.length"
-              >Project
-              <select
-                aria-label="Project"
-                :value="scope.projectId"
-                @change="changeProject"
-              >
-                <option
-                  v-for="project in scope.projects"
-                  :key="project.id"
-                  :value="project.id"
-                >
-                  {{ project.name }}
-                </option>
-              </select>
-            </label>
-            <label v-if="scope.environments.length"
-              >Environment
-              <select
-                aria-label="Environment"
-                :value="scope.environmentId"
-                @change="changeEnvironment"
-              >
-                <option
-                  v-for="environment in scope.environments"
-                  :key="environment.id"
-                  :value="environment.id"
-                >
-                  {{ environment.name }}
-                </option>
-              </select>
-            </label>
-            <span
-              v-if="scope.environment"
-              class="environment-token"
-              :data-production="
-                scope.environment.name.toLowerCase() === 'production'
-              "
-              >{{ scope.environment.name }}</span
+          <div v-else class="brand">
+            <span class="brand-mark" aria-hidden="true">C</span
+            ><strong>Config Manager</strong>
+          </div>
+          <div class="session-tools">
+            <span v-if="scope.role && auth.user" class="role-label">{{
+              scope.role
+            }}</span>
+            <button class="quiet-button" type="button" @click="toggleTheme">
+              {{ theme === 'dark' ? 'Light theme' : 'Dark theme' }}
+            </button>
+            <button
+              v-if="auth.user"
+              class="quiet-button"
+              type="button"
+              @click="logout"
             >
+              Sign out
+            </button>
           </div>
         </div>
-        <div class="flex flex-wrap items-start gap-2">
-          <el-button @click="toggleTheme">{{
-            theme === 'dark' ? 'Light theme' : 'Dark theme'
-          }}</el-button>
-          <el-button v-if="auth.user" @click="logout">Sign out</el-button>
+        <div v-if="auth.user" class="scope-bar">
+          <label v-if="scope.projects.length"
+            >Project
+            <select
+              aria-label="Project"
+              :value="scope.projectId"
+              @change="changeProject"
+            >
+              <option
+                v-for="project in scope.projects"
+                :key="project.id"
+                :value="project.id"
+              >
+                {{ project.name }}
+              </option>
+            </select>
+          </label>
+          <label
+            v-if="scope.environments.length"
+            class="environment-token"
+            :data-production="
+              scope.environment?.name.toLowerCase() === 'production'
+            "
+          >
+            <span
+              >Environment
+              <span
+                v-if="scope.environment?.name.toLowerCase() === 'production'"
+                aria-hidden="true"
+                >▲</span
+              ></span
+            >
+            <select
+              aria-label="Environment"
+              :value="scope.environmentId"
+              @change="changeEnvironment"
+            >
+              <option
+                v-for="environment in scope.environments"
+                :key="environment.id"
+                :value="environment.id"
+              >
+                {{ environment.name }}
+              </option>
+            </select>
+          </label>
         </div>
       </header>
-      <div v-if="auth.user && scope.error" class="p-4" role="alert">
+      <div v-if="auth.user && scope.error" class="feedback error" role="alert">
         {{ scope.error }}
         <el-button @click="scope.initialize(true)">Retry</el-button>
       </div>
-      <p v-if="logoutError" class="p-4" role="alert">{{ logoutError }}</p>
-      <router-view />
+      <p v-if="logoutError" class="feedback error" role="alert">
+        {{ logoutError }}
+      </p>
+      <div id="workspace" tabindex="-1"><router-view /></div>
     </div>
   </div>
 </template>

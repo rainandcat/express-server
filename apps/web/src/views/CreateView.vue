@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ResourceForm from '@/components/ResourceForm.vue'
+import JsonEditor from '@/components/JsonEditor.vue'
+import { jsonError } from '@/resource/json'
 import { createResource, downloadExample, requestError } from '@/resource'
 import { useSubmission } from '@/resource/useSubmission'
 import { useScope } from '@/scope'
@@ -20,8 +22,8 @@ function save() {
   let input: unknown
   try {
     input = JSON.parse(draft.value)
-  } catch {
-    error.value = 'Enter valid JSON.'
+  } catch (issue) {
+    error.value = jsonError(draft.value, issue)
     return
   }
   if (
@@ -78,12 +80,7 @@ async function download() {
       Example <code>{"key":"messages.greeting","value":"Hello"}</code>
     </p>
     <ResourceForm :pending="pending" :error="error" @save="save">
-      <el-input
-        v-model="draft"
-        aria-label="Resource JSON"
-        type="textarea"
-        :rows="6"
-      />
+      <JsonEditor v-model="draft" label="Resource JSON" :disabled="pending" />
     </ResourceForm>
     <el-dialog
       v-model="saved"

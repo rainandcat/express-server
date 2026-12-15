@@ -1,43 +1,72 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { isAxiosError } from 'axios'
+import JsonEditor from '@/components/JsonEditor.vue'
 import { importResources, requestError } from '@/resource'
+import { jsonError } from '@/resource/json'
 import { useScope } from '@/scope'
 
 const scope = useScope()
 const draft = ref('')
 const pending = ref(false)
-const checked = ref(false)
-const errors = ref<{ row: number; message: string }[]>([])
-const message = ref('')
+type Preview = { count: number; errors: { row: number; message: string }[] }
+const results = ref<Preview>()
+const sourceRows = ref(0)
+const completed = ref('')
 const failure = ref('')
-watch([draft, () => scope.environmentId], () => {
-  checked.value = false
-  errors.value = []
-  message.value = ''
+const eligible = computed(
+  () => !pending.value && !!results.value?.count && !results.value.errors.length
+)
+let revision = 0
+
+function cancel() {
+  revision++
+  results.value = undefined
+  sourceRows.value = 0
+  completed.value = ''
   failure.value = ''
-})
+}
+
+watch([draft, () => scope.environmentUrl], cancel)
 
 async function submit(preview: boolean) {
-  if (pending.value || (!preview && !checked.value)) return
-  pending.value = true
-  errors.value = []
-  failure.value = ''
-  message.value = ''
+  if (
+    pending.value ||
+    !scope.canWrite ||
+    !scope.environmentUrl ||
+    (!preview && !eligible.value)
+  )
+    return
+  let input
   try {
-    const { data } = await importResources(JSON.parse(draft.value), preview)
-    errors.value = data.errors
-    checked.value = preview && !data.errors.length
-    if (!data.errors.length)
-      message.value =
-        (preview ? 'Ready to import ' : 'Imported ') + data.count + ' settings.'
+    input = JSON.parse(draft.value)
   } catch (issue) {
-    checked.value = false
-    failure.value = requestError(
-      issue,
-      issue instanceof SyntaxError
-        ? 'Enter valid JSON.'
-        : 'Import failed. Preview the current rows again.'
+    failure.value = jsonError(draft.value, issue)
+    return
+  }
+  sourceRows.value = Array.isArray(input?.settings) ? input.settings.length : 0
+  const request = ++revision
+  pending.value = true
+  results.value = undefined
+  failure.value = ''
+  completed.value = ''
+  try {
+    const { data } = await importResources(input, preview)
+    if (request !== revision) return
+    if (preview) results.value = data
+    else completed.value = 'Imported ' + data.count + ' settings.'
+  } catch (issue) {
+    if (request !== revision) return
+    if (
+      isAxiosError<Preview>(issue) &&
+      Array.isArray(issue.response?.data?.errors)
     )
+      results.value = issue.response?.data
+    else
+      failure.value = requestError(
+        issue,
+        'Import failed. Preview the current rows again.'
+      )
   } finally {
     pending.value = false
   }
@@ -45,36 +74,51 @@ async function submit(preview: boolean) {
 </script>
 
 <template>
-  <main class="mx-auto max-w-screen-md p-6">
-    <h1 class="mb-4 text-xl font-semibold">Import settings</h1>
-    <p class="mb-4">
-      Paste a format 1 export. To update an existing key, include its current
-      version.
-    </p>
-    <el-input
-      v-model="draft"
-      type="textarea"
-      :rows="10"
-      aria-label="Settings JSON"
-      :disabled="pending"
-    />
-    <div class="mt-4 flex gap-3">
-      <el-button :loading="pending" @click="submit(true)"
-        >Preview import</el-button
-      >
-      <el-button
-        type="primary"
-        :disabled="!checked || pending"
-        @click="submit(false)"
-        >Import</el-button
-      >
+  <main class="page max-w-screen-md">
+    <div class="page-heading">
+      <div>
+        <h1>Import settings</h1>
+        <p>
+          Paste a format 1 export. To update an existing key, include its
+          current version.
+        </p>
+      </div>
     </div>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="failure" role="alert">{{ failure }}</p>
-    <ul v-if="errors.length" role="alert">
-      <li v-for="error in errors" :key="error.row">
-        Row {{ error.row }} · {{ error.message }}
-      </li>
-    </ul>
+    <section class="panel" aria-label="Import draft">
+      <JsonEditor v-model="draft" label="Settings JSON" :disabled="pending" />
+      <div class="actions mt-4">
+        <el-button :loading="pending" @click="submit(true)"
+          >Preview import</el-button
+        >
+        <el-button v-if="results" @click="cancel">Cancel preview</el-button>
+        <el-button type="primary" :disabled="!eligible" @click="submit(false)"
+          >Import</el-button
+        >
+      </div>
+    </section>
+    <section v-if="results" class="panel mt-4" aria-label="Import preview">
+      <h2>Import preview</h2>
+      <p role="status">
+        {{
+          results.errors.length
+            ? Math.max(0, sourceRows - results.errors.length) +
+              ' of ' +
+              sourceRows +
+              ' rows valid. Resolve all flagged rows before importing.'
+            : results.count +
+              (results.count === 1
+                ? ' setting ready to import.'
+                : ' settings ready to import.')
+        }}
+      </p>
+      <ul v-if="results.errors.length" class="timeline" role="alert">
+        <li v-for="error in results.errors" :key="error.row">
+          <strong>Row {{ error.row }}</strong>
+          <p>{{ error.message }}</p>
+        </li>
+      </ul>
+    </section>
+    <p v-if="completed" class="feedback mt-4" role="status">{{ completed }}</p>
+    <p v-if="failure" class="feedback error mt-4" role="alert">{{ failure }}</p>
   </main>
 </template>

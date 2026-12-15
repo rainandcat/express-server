@@ -32,7 +32,8 @@ async function login() {
 
 <template>
   <main class="mx-auto max-w-sm p-6">
-    <h1 class="mb-4 text-xl font-semibold">Sign in</h1>
+    <h1>Sign in</h1>
+    <p class="muted mt-2">Use your account to access a project workspace.</p>
     <p v-if="auth.sessionExpired" role="status">
       Your session expired. Sign in to continue.
     </p>
@@ -49,7 +50,7 @@ async function login() {
           autocomplete="current-password"
           required
       /></label>
-      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="error" class="feedback error" role="alert">{{ error }}</p>
       <el-button type="primary" native-type="submit" :loading="pending"
         >Sign in</el-button
       >
