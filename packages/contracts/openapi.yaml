@@ -1,0 +1,825 @@
+openapi: 3.1.0
+info:
+  title: Configuration Manager API
+  version: 0.7.0
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          $ref: "#/components/responses/Session"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /auth/refresh:
+    post:
+      operationId: refreshSession
+      security:
+        - refreshCookie: []
+      responses:
+        "200":
+          $ref: "#/components/responses/Session"
+        "401":
+          $ref: "#/components/responses/Error"
+  /auth/logout:
+    post:
+      operationId: logout
+      security:
+        - bearerAuth: []
+        - refreshCookie: []
+        - {}
+      responses:
+        "204":
+          description: Session revoked
+  /auth/me:
+    get:
+      operationId: identifySession
+      responses:
+        "200":
+          description: Current user and role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionUser"
+        "401":
+          $ref: "#/components/responses/Error"
+  /projects:
+    get:
+      operationId: listProjects
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+        "400": &a1
+          $ref: "#/components/responses/Error"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+    post:
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &a3
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+  /projects/{projectId}/members:
+    parameters: &a2
+      - &a4
+        name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listMembers
+      description: Admin only
+      responses:
+        "200":
+          description: Project members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SessionUser"
+        "403":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveMember
+      description: Admin only. New accounts require a password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - role
+              properties:
+                email:
+                  type: string
+                  format: email
+                role:
+                  enum:
+                    - Viewer
+                    - Editor
+                    - Admin
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+      responses:
+        "200":
+          description: Saved member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionUser"
+        "403":
+          $ref: "#/components/responses/Error"
+  /projects/{projectId}/environments:
+    parameters: *a2
+    get:
+      operationId: listEnvironments
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Environment"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+    post:
+      operationId: createEnvironment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *a3
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Environment"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+  /projects/{projectId}/environments/{environmentId}/example:
+    parameters: &a5
+      - *a4
+      - &a6
+        name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: downloadExample
+      responses:
+        "200":
+          description: XLSX workbook
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+  /projects/{projectId}/environments/{environmentId}/settings:
+    parameters: *a5
+    get:
+      operationId: listSettings
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: value
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingPage"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+    post:
+      operationId: createSetting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingInput"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+  /projects/{projectId}/environments/{environmentId}/settings/{key}:
+    parameters:
+      - *a4
+      - *a6
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getSetting
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+    put:
+      operationId: updateSetting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingUpdate"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+    delete:
+      operationId: deleteSetting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+      responses:
+        "204":
+          description: Success
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+  /projects/{projectId}/environments/{environmentId}/export:
+    parameters: *a5
+    get:
+      operationId: exportSettings
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsDocument"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "500": *a1
+  /projects/{projectId}/environments/{environmentId}/import:
+    parameters: *a5
+    post:
+      operationId: importSettings
+      parameters:
+        - name: preview
+          in: query
+          schema:
+            type: boolean
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsDocument"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResult"
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409":
+          description: Batch conflicts or invalid rows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResult"
+        "500": *a1
+  /projects/{projectId}/environments/{environmentId}/settings/{key}/history:
+    parameters: &a8
+      - &a9
+        name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+      - &a10
+        name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: readHistory
+      responses:
+        "200":
+          description: Version snapshots, latest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SettingRevision"
+        "400": &a7
+          $ref: "#/components/responses/Error"
+        "401": *a7
+        "403": *a7
+        "404": *a7
+        "409": *a7
+        "500": *a7
+  /projects/{projectId}/environments/{environmentId}/settings/{key}/restore:
+    parameters: *a8
+    post:
+      operationId: restoreSetting
+      description: Admin only. Restores the target snapshot to a new version after
+        checking the supplied current version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreSettings"
+      responses:
+        "200":
+          description: Restored version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        "400": *a7
+        "401": *a7
+        "403": *a7
+        "404": *a7
+        "409": *a7
+        "500": *a7
+  /projects/{projectId}/environments/{environmentId}/audit:
+    parameters:
+      - *a9
+      - *a10
+    get:
+      operationId: readAudit
+      description: Admin only.
+      parameters:
+        - name: action
+          in: query
+          schema: &a20
+            enum:
+              - Initial
+              - Create
+              - Update
+              - Delete
+              - Import
+              - Restore
+        - name: actor
+          in: query
+          schema:
+            type: string
+        - name: since
+          in: query
+          schema: &a11
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          schema: *a11
+        - name: page
+          in: query
+          schema: &a21
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Filtered audit events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPage"
+        "400": *a7
+        "401": *a7
+        "403": *a7
+        "404": *a7
+        "409": *a7
+        "500": *a7
+  /projects/{projectId}/environments/{environmentId}/summary:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getEnvironmentSummary
+      responses:
+        "200":
+          description: Active settings grouped by type
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - total
+                  - counts
+                properties:
+                  total: &a12
+                    type: integer
+                    minimum: 0
+                  counts:
+                    type: object
+                    required:
+                      - String
+                      - Number
+                      - Boolean
+                      - JSON
+                    properties:
+                      String: *a12
+                      Number: *a12
+                      Boolean: *a12
+                      JSON: *a12
+        "401": &a13
+          $ref: "#/components/responses/Error"
+        "403": *a13
+        "404": *a13
+        "500": *a13
+  /health:
+    get:
+      operationId: apiHealth
+      security: []
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                properties:
+                  status:
+                    const: ok
+        "503":
+          description: unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                properties:
+                  status:
+                    const: unavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: config_refresh
+  schemas:
+    SessionUser:
+      type: object
+      required:
+        - id
+        - email
+        - role
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          enum:
+            - Viewer
+            - Editor
+            - Admin
+            - null
+    ApiError:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+    Project:
+      type: object
+      properties:
+        id: &a14
+          type: string
+        name: *a14
+        role:
+          enum:
+            - Viewer
+            - Editor
+            - Admin
+      required:
+        - id
+        - name
+        - role
+    Environment:
+      type: object
+      properties:
+        id: *a14
+        name: *a14
+      required:
+        - id
+        - name
+    SettingInput:
+      type: object
+      properties:
+        key: &a15
+          type: string
+          maxLength: 256
+        type: &a16
+          enum:
+            - String
+            - Number
+            - Boolean
+            - JSON
+        value: &a17
+          description: JSON value matching the declared setting type.
+      required:
+        - key
+        - type
+        - value
+    Setting:
+      type: object
+      properties:
+        key: *a15
+        type: *a16
+        value: *a17
+        version: &a18
+          type: integer
+          minimum: 1
+      required:
+        - key
+        - type
+        - value
+        - version
+    SettingUpdate:
+      type: object
+      properties:
+        type: *a16
+        value: *a17
+        version: *a18
+      required:
+        - type
+        - value
+        - version
+    Version:
+      type: object
+      properties:
+        version: *a18
+      required:
+        - version
+    SettingPage:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/Setting"
+        total: &a19
+          type: integer
+        page: *a19
+        size: *a19
+      required:
+        - rows
+        - total
+        - page
+        - size
+    SettingsDocument:
+      type: object
+      properties:
+        format:
+          const: 1
+        settings:
+          type: array
+          items:
+            type: object
+            properties:
+              key: *a15
+              type: *a16
+              value: *a17
+              version: *a18
+            required:
+              - key
+              - type
+              - value
+      required:
+        - format
+        - settings
+    BatchResult:
+      type: object
+      properties:
+        count: *a19
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              row: *a19
+              message: *a14
+            required:
+              - row
+              - message
+      required:
+        - count
+        - errors
+    SettingRevision:
+      allOf:
+        - $ref: "#/components/schemas/Setting"
+        - type: object
+          required:
+            - action
+            - actor
+            - createdAt
+            - deleted
+          properties:
+            action: *a20
+            actor: &a22
+              type:
+                - string
+                - "null"
+            createdAt: *a11
+            deleted:
+              type: boolean
+    AuditEvent:
+      type: object
+      required:
+        - id
+        - key
+        - version
+        - action
+        - actor
+        - createdAt
+      properties:
+        id:
+          type: string
+        key:
+          type: string
+        version: *a21
+        action: *a20
+        actor: *a22
+        createdAt: *a11
+    AuditPage:
+      type: object
+      required:
+        - rows
+        - total
+        - page
+        - size
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        total:
+          type: integer
+        page: *a21
+        size: *a21
+    RestoreSettings:
+      type: object
+      required:
+        - version
+        - targetVersion
+      properties:
+        version: *a21
+        targetVersion: *a21
+  responses:
+    Session:
+      description: Session access token and rotated HttpOnly refresh cookie
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - accessToken
+              - expiresAt
+              - user
+            properties:
+              accessToken:
+                type: string
+              expiresAt:
+                type: string
+                format: date-time
+              user:
+                $ref: "#/components/schemas/SessionUser"
+    Error:
+      description: API error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"

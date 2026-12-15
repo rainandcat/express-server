@@ -1,0 +1,29 @@
+{
+  "name": "@config-manager/web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test:unit": "vitest --environment jsdom"
+  },
+  "dependencies": {
+    "@config-manager/contracts": "0.0.0",
+    "autoprefixer": "^10.4.17",
+    "axios": "^1.6.7",
+    "element-plus": "^2.13.0",
+    "pinia": "^3.0.0",
+    "tailwindcss": "^3.4.1",
+    "vue": "^3.5.0",
+    "vue-router": "^4.6.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.0",
+    "jsdom": "^20.0.0",
+    "sass": "^1.70.0",
+    "vite": "^6.4.0",
+    "vitest": "^3.2.0"
+  },
+  "type": "module"
+}
