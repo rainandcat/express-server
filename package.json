@@ -7,7 +7,8 @@
     "preview": "vite preview --port 4173",
     "test:unit": "vitest --environment jsdom",
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs --fix --ignore-path .gitignore",
-    "server": "node ./server/app.js"
+    "server": "node ./server/app.js",
+    "test": "node --test server/api.check.cjs && npm run test:unit -- --run"
   },
   "dependencies": {
     "autoprefixer": "^10.4.17",

@@ -1,71 +1,87 @@
-const _ = require('lodash');
+class ResourceError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
 
-function getAllKeysAndValues(jsonObj, parentKey = '') {
-    let keyValues = [];
-  
-    for (let key in jsonObj) {
-      if (jsonObj.hasOwnProperty(key)) {
-        const currentKey = parentKey ? `${parentKey}.${key}` : key;
-        const value = jsonObj[key];
-  
-        if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-          keyValues = keyValues.concat(getAllKeysAndValues(value, currentKey));
-        } else if (Array.isArray(value)) {
-          value.forEach((item, index) => {
-            if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
-              keyValues = keyValues.concat(getAllKeysAndValues(item, `${currentKey}[${index}]`));
-            } else {
-              if (typeof item === 'number' || typeof item === 'string') {
-                keyValues.push({ key: `${currentKey}[${index}]`, value: item });
-              }
-            }
-          });
-        } else {
-          if (typeof value === 'number' || typeof value === 'string') {
-            keyValues.push({ key: currentKey, value: value });
-          }
-        }
+function flatten(data, path = '') {
+  if (Array.isArray(data)) {
+    return data.flatMap((item, i) => flatten(item, path + '[' + i + ']'))
+  }
+  if (data && typeof data === 'object') {
+    return Object.entries(data).flatMap(([name, item]) =>
+      flatten(item, path ? path + '.' + name : name)
+    )
+  }
+  return [{ key: path, value: data }]
+}
+
+function parsePath(key) {
+  if (
+    typeof key !== 'string' ||
+    key.length > 256 ||
+    !/^[\w-]+(?:\.[\w-]+|\[(?:0|[1-9]\d*)\])*$/.test(key)
+  ) {
+    throw new ResourceError(
+      400,
+      'Invalid key. Use a path like messages.welcome or menu.page[0].'
+    )
+  }
+  const parts = key.match(/[\w-]+|\[\d+\]/g)
+  if (
+    parts.some((part) =>
+      ['__proto__', 'prototype', 'constructor'].includes(part)
+    )
+  ) {
+    throw new ResourceError(400, 'Reserved key.')
+  }
+  return parts.map((part) =>
+    part.startsWith('[') ? Number(part.slice(1, -1)) : part
+  )
+}
+
+function mutate(data, method, key, value) {
+  const parts = parsePath(key)
+  if (
+    method !== 'DELETE' &&
+    typeof value !== 'string' &&
+    !Number.isFinite(value)
+  ) {
+    throw new ResourceError(400, 'Value must be a string or finite number.')
+  }
+
+  let parent = data
+  for (const [i, part] of parts.entries()) {
+    const array = Array.isArray(parent)
+    if (
+      !parent ||
+      typeof parent !== 'object' ||
+      array !== (typeof part === 'number')
+    ) {
+      throw new ResourceError(400, 'Path does not match the data structure.')
+    }
+    const exists = Object.hasOwn(parent, part)
+    if (i < parts.length - 1) {
+      if (!exists) throw new ResourceError(404, 'Parent path does not exist.')
+      parent = parent[part]
+      continue
+    }
+
+    if (method === 'POST') {
+      if (exists) throw new ResourceError(409, 'Key already exists.')
+      if (array && part !== parent.length)
+        throw new ResourceError(400, 'Use the next array index.')
+    } else {
+      if (!exists) throw new ResourceError(404, 'Key does not exist.')
+      if (parent[part] && typeof parent[part] === 'object') {
+        throw new ResourceError(409, 'Only individual values can be changed.')
       }
     }
-  
-    return keyValues;
-}
-
-function parsePath(path) {
-  const regex = /(\w+)|\[(\d+)\]/g;
-  const matches = [];
-
-  let match;
-  while ((match = regex.exec(path)) !== null) {
-    matches.push(match[1] || match[2]);
-  }
-
-  return matches;
-}
-
-function updateJsonValue(jsonObj, keys, newValue) {
-  if (keys.length === 1) {
-    const key = keys[0];
-
-    if (Array.isArray(jsonObj[key])) {
-      jsonObj[key].forEach((item, index) => {
-        updateJsonValue(item, [], newValue); 
-      });
-    } else if (jsonObj[key] && typeof jsonObj[key] === 'object') {
-      jsonObj[key] = newValue;
-    } else {
-      jsonObj[key] = newValue;
-    }
-  } else {
-    const currentKey = keys.shift();
-    if (jsonObj[currentKey] && typeof jsonObj[currentKey] === 'object') {
-      updateJsonValue(jsonObj[currentKey], keys, newValue);
-    }
+    if (method !== 'DELETE') parent[part] = value
+    else if (array) parent.splice(part, 1)
+    else delete parent[part]
   }
 }
 
-function deleteKeyByPath(obj, keyPath) {
-  _.unset(obj, keyPath);
-  console.log(`Key path '${keyPath}' deleted successfully.`);
-}
-module.exports= {getAllKeysAndValues,parsePath,updateJsonValue,deleteKeyByPath };
+module.exports = { flatten, mutate, ResourceError }

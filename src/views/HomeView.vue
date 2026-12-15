@@ -1,107 +1,103 @@
 <script>
-import {getResourcesApi,deleteResourcesApi} from '@/resource'
+import { getResourcesApi, deleteResourcesApi } from '@/resource'
 
 export default {
-    data() {
+  data() {
     return {
       searchKey: '',
-      searchValue:'',
-      tableData:[],
-      dialogVisible:false,
-      deleteKey:null
+      searchValue: '',
+      tableData: [],
+      dialogVisible: false,
+      deleteKey: null,
     }
   },
-  mounted(){
+  mounted() {
     this.getResources()
   },
-  computed:{
-    filterData(){
-      if (!this.searchKey && !this.searchValue) return this.tableData; 
-      return this.tableData.filter(data => {
-        let isMatchKey=true; 
-        let isMatchValue=true
-        if(this.searchKey) isMatchKey=data.key.toLowerCase().includes(this.searchKey.toLowerCase())
-        if(this.searchValue) isMatchValue=data.value.toString().includes(this.searchValue)
-        return isMatchKey && isMatchValue;
+  computed: {
+    filterData() {
+      if (!this.searchKey && !this.searchValue) return this.tableData
+      return this.tableData.filter((data) => {
+        let isMatchKey = true
+        let isMatchValue = true
+        if (this.searchKey)
+          isMatchKey = data.key
+            .toLowerCase()
+            .includes(this.searchKey.toLowerCase())
+        if (this.searchValue)
+          isMatchValue = data.value.toString().includes(this.searchValue)
+        return isMatchKey && isMatchValue
       })
-    }
+    },
   },
-  methods:{
-    getResources(){
-      getResourcesApi().then(res => {
-        this.tableData=res.data
-      }).catch(error => {
-        console.error(error);
-      });
+  methods: {
+    getResources() {
+      getResourcesApi()
+        .then((res) => {
+          this.tableData = res.data
+        })
+        .catch((error) => {
+          this.$message.error('Could not load resources.')
+        })
     },
-    showDeleteDialog(index){
+    showDeleteDialog(key) {
       this.dialogVisible = true
-      this.deleteIndex=index
+      this.deleteKey = key
     },
-    deleteData(){
-      deleteResourcesApi(this.filterData[this.deleteIndex].key).then((res)=>{
-          this.filterData.splice(this.deleteIndex, 1);
-          this.dialogVisible = false
-      })
-    },
-    isJsonString(str) {
+    async deleteData() {
       try {
-        JSON.parse(str);
-        return true;
+        await deleteResourcesApi(this.deleteKey)
+        this.dialogVisible = false
+        this.getResources()
       } catch (error) {
-        return false;
+        this.$message.error(error.response?.data?.error || 'Delete failed.')
       }
     },
-    goToEdit(row){
-      this.$router.push({ name: 'edit', query: { keyValue: row }})
-    }
-  }
+    goToEdit(row) {
+      this.$router.push({ name: 'edit', query: { key: row.key } })
+    },
+  },
 }
 </script>
 
 <template>
   <main class="table-container px-10">
+    <h1 class="text-xl font-semibold mb-3">
+      Configuration · {{ filterData.length }} keys
+    </h1>
     <div class="search-container flex justify-end mb-2">
       <el-input
         class="input-value"
         v-model="searchKey"
         size="mini"
-        placeholder="Please enter key"/>
+        placeholder="Please enter key"
+      />
       <el-input
         class="input-value"
         v-model="searchValue"
         size="mini"
-        placeholder="Please enter value"/>
+        placeholder="Please enter value"
+      />
     </div>
-    <el-table
-      :data="filterData"
-      height="720"
-      >
-      <el-table-column
-        prop="key"
-        label="Key"
-        >
-      </el-table-column>
-      <el-table-column
-        prop="value"
-        label="Value"
-        >
-      </el-table-column>
-      <el-table-column
-        fixed="right"
-        label="Operations"
-        width="120">
+    <el-table :data="filterData" height="calc(100vh - 190px)">
+      <el-table-column prop="key" label="Key"> </el-table-column>
+      <el-table-column prop="value" label="Value"> </el-table-column>
+      <el-table-column fixed="right" label="Operations" width="120">
         <template slot-scope="scope">
-          <el-button @click="goToEdit(scope.row)" type="text" size="small">Edit</el-button>
-          <el-button  @click="showDeleteDialog(scope.$index)" type="text" size="small">Delete</el-button>
+          <el-button @click="goToEdit(scope.row)" type="text" size="small"
+            >Edit</el-button
+          >
+          <el-button
+            @click="showDeleteDialog(scope.row.key)"
+            type="text"
+            size="small"
+            >Delete</el-button
+          >
         </template>
       </el-table-column>
     </el-table>
-    <el-dialog
-      :visible.sync="dialogVisible"
-      width="30%"
-    >
-      <span>Confirm whether to delete the data?</span>
+    <el-dialog :visible.sync="dialogVisible" width="30%">
+      <span>Delete {{ deleteKey }}?</span>
       <span slot="footer" class="dialog-footer">
         <el-button @click="dialogVisible = false">Cancel</el-button>
         <el-button type="primary" @click="deleteData()">Confirm</el-button>
@@ -111,23 +107,23 @@ export default {
 </template>
 
 <style lang="scss" scoped>
-.table-container{
-  .search-container{
-    .input-value{
+.table-container {
+  .search-container {
+    .input-value {
       @apply w-1/5 mr-4;
     }
   }
 }
-.el-table{
+.el-table {
   @apply w-full;
-  ::v-deep thead{
-    tr{
-      th{
+  ::v-deep thead {
+    tr {
+      th {
         @apply bg-tableColor text-white;
       }
     }
   }
-  ::v-deep .el-table__fixed-right-patch{
+  ::v-deep .el-table__fixed-right-patch {
     @apply bg-tableColor;
   }
 }

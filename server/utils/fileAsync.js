@@ -1,21 +1,31 @@
-const fs = require('fs/promises');
+const fs = require('node:fs/promises')
+const { randomUUID } = require('node:crypto')
 
-async function readFileAsync(dataPath, options = 'utf8') {
-    try {
-        const content =await fs.readFile(dataPath, options);
-        return content;
-    } catch (error) {
-      throw new Error(`Unable to read file: ${error.message}`);
-    }
+function createStore(file) {
+  const read = async () => JSON.parse(await fs.readFile(file, 'utf8'))
+  let pending = Promise.resolve()
+
+  function change(apply) {
+    // Serialize the whole read-modify-write operation within this process.
+    const task = pending.then(async () => {
+      const data = await read()
+      apply(data)
+      const temp = file + '.' + randomUUID() + '.tmp'
+      try {
+        await fs.writeFile(temp, JSON.stringify(data, null, 2) + '\n', {
+          flag: 'wx',
+        })
+        await fs.rename(temp, file)
+      } catch (error) {
+        await fs.rm(temp, { force: true }).catch(() => {})
+        throw error
+      }
+    })
+    pending = task.catch(() => {}) // A failed request must not block later changes.
+    return task
+  }
+
+  return { read, change }
 }
 
-async function writeFileAsync(dataPath, data, options = 'utf8') {
-    try {
-      await fs.writeFile(dataPath, data, options);
-      console.log(`File "${dataPath}" has been successfully written.`);
-    } catch (error) {
-      throw new Error(`Unable to write to file: ${error.message}`);
-    }
-}
-
-module.exports= {readFileAsync,writeFileAsync};
+module.exports = { createStore }
