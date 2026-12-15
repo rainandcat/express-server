@@ -6,7 +6,7 @@
 
 **為什麼選擇 npm workspaces？** 也可以讓兩端使用各自的安裝目錄與 lockfile。共用 lockfile 讓根目錄一次安裝即可啟動兩端，並集中驗證流程。代價是需確認每個 workspace 宣告自己的直接依賴，也要檢查根指令會將參數傳給內層指令。
 
-**前端測試和瀏覽器測試各能找出什麼問題？** 前端單元測試鎖定數值 0 的篩選和刪除後更新清單。瀏覽器測試使用 Vite 代理、Express 與獨立 JSON，驗證新增、搜尋、編輯、重整、刪除及 XLSX 下載。HTTP 測試另外涵蓋並行寫入與檔案替換失敗。可查看 [前端測試](apps/web/src/components/__tests__/HomeView.spec.js)、[HTTP 測試](apps/api/api.check.cjs) 和 [瀏覽器測試](tests/editor.spec.cjs)。
+**前端測試和瀏覽器測試各能找出什麼問題？** 前端單元測試鎖定數值 0 的篩選和刪除後更新清單。初版瀏覽器測試使用 Vite 代理、Express 與獨立 JSON，後來改用隔離的 PostgreSQL。驗證新增、搜尋、編輯、重整、刪除及 XLSX 下載。可查看 [前端測試](apps/web/src/components/__tests__/HomeView.spec.ts)、[HTTP 測試](apps/api/api.check.cjs) 和 [瀏覽器測試](tests/editor.spec.cjs)。
 
 **如何確認型別與格式檢查可以在遷移前就開始？** 現有 JavaScript 和 Vue SFC 以 `checkJs` 在原框架上檢查，ESLint 和 Prettier 的驗證指令只讀取原始碼。Phase 01 可在同一驗證入口接上 Vue 3 與 TypeScript。
 
@@ -35,3 +35,6 @@
 ## Phase 07 · 容器與本機回復
 
 **啟動順序怎麼驗證？** PostgreSQL 就緒後執行單次 migration 和 seed，API 通過資料庫健康檢查後才由 Nginx 對本機提供服務。使用同一個 Compose 專案的資料卷可演練切回先前映像。涉及 schema 變更的回復仍需查核相容性與資料備份。
+## Phase 08 · 五分鐘演練與量測
+
+**可以用哪些證據說明系統行為？** 以 [五分鐘面試劇本](docs/INTERVIEW-DEMO.md) 展示兩個瀏覽器的 409、Admin 還原與 Viewer 核對 Production。用 [本機驗收證據](docs/evidence/README.md) 說明量測時的資料量與併發度。結論限定同一台機器、HTTP loopback 和短時間唯讀負載。

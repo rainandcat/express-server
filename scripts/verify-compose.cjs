@@ -2,6 +2,8 @@ const { spawnSync } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
+const path = require('node:path')
+const { verifyInterview } = require('./rehearse-interview.cjs')
 
 const identity = randomBytes(4).toString('hex')
 const project = 'config-rehearsal-' + identity
@@ -131,6 +133,23 @@ async function run() {
     console.log(
       'Production browser: login, Staging create/update/restore, audit and deep route passed'
     )
+    if (process.argv.includes('--release')) {
+      const reset = () =>
+        compose([
+          'run',
+          '--rm',
+          '-T',
+          '-e',
+          'ALLOW_DEMO_RESET=true',
+          '-e',
+          'DEMO_PASSWORD=local-interview-demo',
+          'init',
+          'node',
+          'dist/database.js',
+          'demo',
+        ])
+      await verifyInterview(base, reset, path.resolve('docs/evidence'))
+    }
 
     compose(['restart', 'db', 'api', 'web'])
     compose(['up', '--no-build', '--detach', '--wait', '--wait-timeout', '120'])

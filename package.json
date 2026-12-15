@@ -18,11 +18,12 @@
     "lint": "eslint apps packages scripts tests playwright.config.cjs --ext .vue,.js,.cjs,.ts --ignore-path .gitignore",
     "format:check": "prettier --check \"apps/**/*.{js,cjs,ts,vue,css,html,json}\" \"packages/**/*.ts\" \"tests/**/*.cjs\" \"scripts/**/*.cjs\" playwright.config.cjs",
     "typecheck": "vue-tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json",
-    "verify": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:e2e && npm run build",
+    "verify": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:e2e && npm run build && npm run contract:check",
     "build:api": "npm run build --workspace @config-manager/api",
     "db:migrate": "npm run db:migrate --workspace @config-manager/api",
     "db:tool": "npm run build:api && npm run db:tool --workspace @config-manager/api --",
-    "verify:compose": "node scripts/verify-compose.cjs"
+    "verify:compose": "node scripts/verify-compose.cjs",
+    "contract:check": "node scripts/check-contract.cjs"
   },
   "devDependencies": {
     "@playwright/test": "1.64.0",
@@ -34,6 +35,7 @@
     "eslint-plugin-vue": "^9.0.0",
     "prettier": "^2.5.1",
     "typescript": "5.5.4",
-    "vue-tsc": "2.2.12"
+    "vue-tsc": "2.2.12",
+    "yaml": "2.9.1"
   }
 }

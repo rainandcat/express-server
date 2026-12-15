@@ -5,6 +5,7 @@ import { createRepository, seedDatabase } from './repository'
 import { flatten, validateDocument } from './legacyData'
 import { ResourceError } from './resourceError'
 import { ensureUser } from './auth'
+import { resetDemo } from './demo'
 import { createSettings } from './settings'
 import { defaultEnvironment } from './repository'
 
@@ -63,6 +64,9 @@ async function run() {
           'Set both INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD.'
         )
       }
+    } else if (command === 'demo') {
+      await resetDemo(client)
+      console.log('Interview demo reset.')
     } else if (command === 'import' && filename)
       console.log(
         (await importJsonFile(client, filename))
@@ -73,7 +77,7 @@ async function run() {
       console.log(
         'Matching entries: ' + (await compareJsonFile(client, filename))
       )
-    else throw new Error('Use seed, import <file>, or compare <file>.')
+    else throw new Error('Use seed, demo, import <file>, or compare <file>.')
   } finally {
     await client.$disconnect()
   }

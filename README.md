@@ -24,6 +24,8 @@ npm run db:tool -- compare mockData/DB.json
 
 ## 三分鐘展示
 
+完整的三角色與版本衝突情境見 [五分鐘面試演練](docs/INTERVIEW-DEMO.md)。以下步驟可以快速體驗現有的基本操作。
+
 1. 在首頁搜尋 `menu.page`，觀察陣列如何展開成可編輯的路徑。
 2. 點選 **Create resource**，貼上 `{"key":"messages.greeting","value":"Hello Taipei"}` 並儲存。再次新增相同資料，展示 409 錯誤與原值保留。
 3. 回到 **Resources**，搜尋 `greeting`，點選 **Edit**。重新整理頁面後修改文案並儲存。搜尋新文案，刪除這筆示範資料，再清空搜尋確認結果。
@@ -43,3 +45,17 @@ npm run db:tool -- compare mockData/DB.json
 ## 驗證
 
 `npm test` 依序執行 Node.js HTTP 整合測試和 Vitest 前端邏輯測試。首次執行完整驗證前，先用 `npx playwright install chromium` 安裝 Playwright 的瀏覽器，再執行 `npm run verify`。前端建置產物位於 `apps/web/dist/`。正式部署時需另行設定 API 反向代理與 Vue Router 的 history fallback。
+
+若 PowerShell 阻擋 npm 的 PowerShell 包裝指令，可使用 `npm.cmd` 與 `npx.cmd` 執行相同命令。
+
+`npm run verify:compose -- --release` 另外會在隔離容器中重設並重跑面試劇本，量測同樣條件下的兩輪 API 讀取，將原始資料寫入 `docs/evidence`。
+
+## 專案文件
+
+- [架構與 ER 圖](docs/ARCHITECTURE.md)
+- [API 契約與角色](packages/contracts/README.md)
+- [資料與版本設計決策](docs/decisions/0001-settings-and-revisions.md)
+- [階段驗收與交接](AGENT-LOOP.md)
+- [需求與交付對照](docs/DELIVERY.md)
+- [演練、效能量測與畫面證據](docs/evidence/README.md)
+- [面試問題與取捨](INTERVIEW.md)

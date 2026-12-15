@@ -1,0 +1,44 @@
+[
+  {
+    "seconds": 2.463,
+    "timeline": [
+      {
+        "step": "Editor and colleague sign in and open the same Staging version",
+        "seconds": 0.648
+      },
+      {
+        "step": "Editor updates Staging and colleague receives a stale-version conflict",
+        "seconds": 0.144
+      },
+      {
+        "step": "Admin compares and restores the original setting, then locates the audit event",
+        "seconds": 1.158
+      },
+      {
+        "step": "Viewer verifies the restored Staging setting and unchanged Production",
+        "seconds": 0.299
+      }
+    ]
+  },
+  {
+    "seconds": 2.533,
+    "timeline": [
+      {
+        "step": "Editor and colleague sign in and open the same Staging version",
+        "seconds": 0.609
+      },
+      {
+        "step": "Editor updates Staging and colleague receives a stale-version conflict",
+        "seconds": 0.157
+      },
+      {
+        "step": "Admin compares and restores the original setting, then locates the audit event",
+        "seconds": 1.278
+      },
+      {
+        "step": "Viewer verifies the restored Staging setting and unchanged Production",
+        "seconds": 0.289
+      }
+    ]
+  }
+]
